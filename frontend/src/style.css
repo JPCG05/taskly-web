@@ -14,7 +14,7 @@
   --tint: #eff1ff;          /* accent-2-100: the In progress column, the timer's blob, hovers */
   --tint-strong: #002499;   /* accent-2-200: blobs, avatars, the In progress chip */
   --tint-line: #95ccff;     /* accent-2-400: an action pill's hover border */
-  --brand: #4ea8e4;         /* accent-2-500: the mark, the ring, sessions, the sync dot */
+  --brand: #0190ef70;         /* accent-2-500: the mark, the ring, sessions, the sync dot */
   --primary: #398fc9;       /* accent-2-600: Add, Play, the active tab, a ticked box */
   --primary-hover: #4440f3; /* accent-2-700 */
   --link: #659bff;          /* accent-2-700: Settings, New list */
@@ -34,23 +34,25 @@
 
 /* Dark follows the device unless the header's button chose one (data-theme, see theme.ts).
    The dark colours appear twice: once for the device's setting, once for the choice.
-   The design has no dark version; these keep its warmth and contrast on a dark ground. */
+   The design has no dark version; these keep its cool and contrast on a dark ground. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --ground: #1c1a1a;
     --raised: #2a2727;
-    --track: #6d99ff;
-    --outline: #bab6b6;
-    --box: #9b9797;
-    --muted: #aaa5a5;
+    --track: #333336;
+    --outline: #575252;
+    --box: #7d7979;
+    --muted: #e0dcdc;
     --soft: #d7d3d3;
     --text: #f3efef;
-    --tint: #1f1f33;
-    --tint-strong: #4264a3;
+    --tint: #1a2cd15e;
+    --tint-strong: #231c9e;
     --tint-line: #95ccff;
-    --primary-hover: #4440f3;
+    --brand: #001fa9;
+    --primary: #002e92;
+    --primary-hover: #4070f3;
     --link: #659bff;
-    --on-tint: #90b1ef;
+    --on-tint: #dae6fc;
     --bar: #383333;
     --bar-text: #9b9797;
     --chip-new: #1c1a1a;
@@ -68,15 +70,17 @@
   --track: #333336;
   --outline: #575252;
   --box: #7d7979;
-  --muted: #aaa5a5;
+  --muted: #e0dcdc;
   --soft: #d7d3d3;
   --text: #f3efef;
-  --tint: #111169;
+  --tint: #1a2cd15e;
   --tint-strong: #231c9e;
   --tint-line: #95ccff;
-  --primary-hover: #4440f3;
+  --brand: #1c38b4d3;
+  --primary: #002e92;
+  --primary-hover: #4070f3;
   --link: #659bff;
-  --on-tint: #90b1ef;
+  --on-tint: #dae6fc;
   --bar: #383333;
   --bar-text: #9b9797;
   --chip-new: #1c1a1a;
@@ -90,16 +94,17 @@
   color-scheme: light;
   --ground: #eae7e7;
   --raised: #f8f4f4;
-  --track: #6d99ff;
+  --track: #b0c7ff;
   --outline: #bab6b6;
   --box: #9b9797;
   --muted: #1c1e39;
   --soft: #444141;
   --text: #2d2b2b;
   --tint: #ced4ff;
-  --tint-strong: #7aa3e0;
+  --tint-strong: #a5c6f7;
   --tint-line: #95ccff;
-  --primary-hover: #4440f3;
+  --primary: #2b74e2;
+  --primary-hover: #0529ca;
   --link: #002b7b;
   --on-tint: #002d80;
   --bar: #2d2b2b;
