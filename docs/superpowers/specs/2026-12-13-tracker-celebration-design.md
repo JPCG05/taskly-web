@@ -29,10 +29,12 @@ Decided with the user (2026-12-13):
   at a time, in the tracker list's order). A tracker's celebration settles only itself. `CELEBRATION_MS`
   gains `tracker: 2500`. `KnightScene` plays it as the day's act (`knightWorld` keeps `"day" | "boss"`) and
   its chip reads "<name>: week done" with "+15 XP".
-- **Server** (`game._knight`): `celebrate` is the latest boss paid today, as now; else the later of the
-  cleared day and the latest tracker week paid today (`xp_ledger` order), as
-  `{kind: "tracker", event, xp, name}`. A tracker week paid on another day (an "at most" week judged
-  after it ends, by `settle`) names nothing.
+- **Server** (`game._knight`): `celebrate` is the latest boss paid today, else the cleared day, as now;
+  but the latest live (not archived) tracker week paid today wins when it was paid after either
+  (`xp_ledger` order), as `{kind: "tracker", event, xp, name}`, so the card the skill opens after a log
+  shows it. `pose` stays "victory" only for a boss or the day: older pages read it as a boss fallen
+  today. A tracker week paid on another day (an "at most" week judged after it ends, by `settle`) names
+  nothing.
 - **Card** (`knight_card.html`): `WON` gains `tracker` (2.5 s); the words are "<name>: week done"
   (`textContent`); the 3D act is `"day"`. Only a boss settles the day's event with it.
 - **Duet**: `log_tracker` shows no card (a card on every log would be noise). The Game Master skill calls

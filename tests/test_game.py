@@ -788,7 +788,15 @@ def test_the_knight_celebrates_a_trackers_week(conn, uid):
     game.log_tracker(conn, uid, t, 1, D)
     knight = game.state(conn, uid, D)["knight"]
     assert knight["celebrate"] == {"kind": "tracker", "event": f"tracker:{t}:2026-W50", "xp": 15, "name": "Workouts"}
-    assert knight["pose"] == "victory" and knight["fire"] == "steady"  # a tracker doesn't make the fire roar
+    # Pages read "victory" as a boss or the day won: a tracker leaves the pose and the fire alone.
+    assert knight["pose"] == "idle" and knight["fire"] == "steady"
+
+
+def test_an_archived_trackers_week_is_not_celebrated(conn, uid):
+    t = _workouts(conn, uid, target=1)
+    game.log_tracker(conn, uid, t, 1, D)
+    game.set_tracker(conn, uid, t, archived=True)
+    assert game.state(conn, uid, D)["knight"]["celebrate"] is None
 
 
 def test_the_later_of_the_day_and_a_trackers_week_is_named(conn, uid):
@@ -808,15 +816,19 @@ def test_a_trackers_week_paid_on_another_day_names_nothing_today(conn, uid):
     assert game.state(conn, uid, D)["knight"]["celebrate"] is None
 
 
-def test_a_boss_still_comes_before_a_trackers_week(conn, uid):
+def test_a_boss_and_a_trackers_week_the_later_one_is_named(conn, uid):
     game.set_area(conn, uid, "Work")
+    early = _workouts(conn, uid, "Early", target=1)
+    game.log_tracker(conn, uid, early, 1, D)
     boss = _boss_task(conn, uid, steps=1)
     first = game.start_boss(conn, uid, boss, "Work", D)["id"]
     tasks.update_task(conn, boss["id"], uid, status="done")
     conn.execute("UPDATE xp_ledger SET day = ? WHERE source = 'boss'", (D,))  # paid on the real today
     conn.commit()
-    game.log_tracker(conn, uid, _workouts(conn, uid, target=1), 1, D)
     assert game.state(conn, uid, D)["knight"]["celebrate"]["event"] == f"boss:{first}"
+    late = _workouts(conn, uid, "Late", target=1)
+    game.log_tracker(conn, uid, late, 1, D)
+    assert game.state(conn, uid, D)["knight"]["celebrate"]["event"] == f"tracker:{late}:2026-W50"
 
 
 def test_a_day_says_whether_it_was_planned(conn, uid):

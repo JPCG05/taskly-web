@@ -1053,28 +1053,28 @@ def _streak(conn: sqlite3.Connection, user_id: int, settings: dict, today: str) 
 
 def _knight(conn: sqlite3.Connection, user_id: int, level: int, day: dict, streak: dict) -> dict:
     """The knight and his camp on `day`. celebrate is what he won that day with the XP it paid: the latest
-    boss, else the later of the cleared day and the latest tracker week met that day (with the tracker's
-    name; pose, for pages from before the camp, says "victory" for any of them). Its event is the page's
-    (celebrations.ts), so a view can tell one win from the next."""
-    boss = conn.execute("SELECT source_key, xp FROM xp_ledger WHERE user_id = ? AND source = 'boss' AND day = ? "
-                        "ORDER BY rowid DESC LIMIT 1", (user_id, day["day"])).fetchone()
+    boss, else the cleared day (a boss settles the day it was won with), unless a live tracker's week was
+    met that day after either: then that tracker, with its name. pose, for pages from before the camp,
+    says "victory" for a boss or the day only (those pages read it as a boss fallen today). Its event is the
+    page's (celebrations.ts), so a view can tell one win from the next."""
+    boss = conn.execute("SELECT id, source_key, xp FROM xp_ledger WHERE user_id = ? AND source = 'boss' AND day = ? "
+                        "ORDER BY id DESC LIMIT 1", (user_id, day["day"])).fetchone()
     tracker = conn.execute(
         """SELECT l.id, l.source_key, l.xp, t.name FROM xp_ledger l JOIN trackers t ON t.id = substr(l.source_key, 1, instr(l.source_key, ':') - 1)
-           WHERE l.user_id = ? AND l.source = 'tracker_week' AND l.day = ? ORDER BY l.id DESC LIMIT 1""",
+           WHERE l.user_id = ? AND l.source = 'tracker_week' AND l.day = ? AND t.archived_at IS NULL ORDER BY l.id DESC LIMIT 1""",
         (user_id, day["day"])).fetchone()
-    won = None
+    won, won_at = None, None  # what to celebrate, and its ledger id
     if boss is not None:
-        won = {"kind": "boss", "event": f"boss:{boss['source_key']}", "xp": boss["xp"]}
-    else:
-        if day["cleared"]:
-            paid = conn.execute("SELECT COALESCE(SUM(xp), 0), MAX(id) FROM xp_ledger WHERE user_id = ? AND source = 'day' AND day = ?",
-                                (user_id, day["day"])).fetchone()
-            won = {"kind": "day", "event": f"day:{day['day']}", "xp": paid[0]}
-        # A tracker's met week, when it came after the day (or there is no day to celebrate).
-        if tracker is not None and (won is None or paid[1] is None or tracker["id"] > paid[1]):
-            won = {"kind": "tracker", "event": f"tracker:{tracker['source_key']}", "xp": tracker["xp"], "name": tracker["name"]}
+        won, won_at = {"kind": "boss", "event": f"boss:{boss['source_key']}", "xp": boss["xp"]}, boss["id"]
+    elif day["cleared"]:
+        paid = conn.execute("SELECT COALESCE(SUM(xp), 0), MAX(id) FROM xp_ledger WHERE user_id = ? AND source = 'day' AND day = ?",
+                            (user_id, day["day"])).fetchone()
+        won, won_at = {"kind": "day", "event": f"day:{day['day']}", "xp": paid[0]}, paid[1]
+    hero_won = won is not None
+    if tracker is not None and (won_at is None or tracker["id"] > won_at):
+        won = {"kind": "tracker", "event": f"tracker:{tracker['source_key']}", "xp": tracker["xp"], "name": tracker["name"]}
     return {"armor": game_rules.armor_tier(level), "props": game_rules.props(level),
-            "pose": "victory" if won else "rest" if day["closed"] else "idle",
+            "pose": "victory" if hero_won else "rest" if day["closed"] else "idle",
             "chapter": game_rules.chapter(level),
             "fire": game_rules.fire_size(level, streak["streak"], streak["best"], boss is not None),
             "celebrate": won}
