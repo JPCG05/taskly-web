@@ -1053,8 +1053,9 @@ def _streak(conn: sqlite3.Connection, user_id: int, settings: dict, today: str) 
 
 def _knight(conn: sqlite3.Connection, user_id: int, level: int, day: dict, streak: dict) -> dict:
     """The knight and his camp on `day`. celebrate is what he won that day with the XP it paid: the latest
-    boss, else the cleared day (pose, for pages from before the camp, says the same with "victory"). Its
-    event is the page's (celebrations.ts), so a view can tell one win from the next."""
+    boss, else the later of the cleared day and the latest tracker week met that day (with the tracker's
+    name; pose, for pages from before the camp, says "victory" for any of them). Its event is the page's
+    (celebrations.ts), so a view can tell one win from the next."""
     boss = conn.execute("SELECT source_key, xp FROM xp_ledger WHERE user_id = ? AND source = 'boss' AND day = ? "
                         "ORDER BY rowid DESC LIMIT 1", (user_id, day["day"])).fetchone()
     tracker = conn.execute(
