@@ -175,7 +175,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .top { display: flex; align-items: center; gap: 10px; padding: 16px 20px 4px; }
 
 .wordmark { display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 20px; font-weight: 600; letter-spacing: -0.03em; }
-.wordmark .pebble { width: 18px; height: 16px; background: var(--brand); }
+.wordmark-mark { flex: none; width: 24px; height: 24px; }
 
 .who { display: flex; align-items: center; gap: 10px; }
 /* A long username is cut, so four tabs and it still fit the header at 900px. */
@@ -958,7 +958,7 @@ a.encounter-title svg { vertical-align: -1px; }
   .top { gap: 32px; padding: 22px 32px; }
   .top .pills { margin-right: auto; }
   .wordmark { gap: 10px; margin-right: 0; font-size: 22px; }
-  .wordmark .pebble { width: 22px; height: 20px; }
+  .wordmark-mark { width: 28px; height: 28px; }
   .avatar-md { width: 34px; height: 34px; }
   .app > .card, .account-error { width: calc(100% - 64px); }
 
