@@ -105,6 +105,14 @@ class BossBody(BaseModel):
     time_limit_hours: Annotated[StrictInt, Field(ge=1, le=8760)] | None = None
 
 
+class RetakeBossBody(BaseModel):
+    time_limit_hours: Annotated[StrictInt, Field(ge=1, le=8760)] | None = None
+
+
+class BossTimerBody(BaseModel):
+    time_limit_hours: Annotated[StrictInt, Field(ge=1, le=8760)] | None
+
+
 class EncounterBody(BaseModel):
     title: Annotated[str, Field(max_length=200)]
     day: DueDate
@@ -266,6 +274,24 @@ def retire_boss(task_id: UUID, user: CurrentUser, conn: Conn) -> dict:
     """The boss steps down; its task stays."""
     try:
         return game.retire_boss(conn, user["id"], str(task_id))
+    except (game.GameError, game.NotFound, game.Conflict) as error:
+        raise _refuse(error) from None
+
+
+@router.post("/api/bosses/{task_id}/retake")
+def retake_boss(task_id: UUID, body: RetakeBossBody, user: CurrentUser, conn: Conn) -> dict:
+    """Reopens a completed task if needed and restarts its overdue boss."""
+    try:
+        return game.retake_boss(conn, user["id"], str(task_id), body.time_limit_hours)
+    except (game.GameError, game.NotFound, game.Conflict) as error:
+        raise _refuse(error) from None
+
+
+@router.patch("/api/bosses/{task_id}/timer")
+def change_boss_timer(task_id: UUID, body: BossTimerBody, user: CurrentUser, conn: Conn) -> dict:
+    """Set the active boss's remaining time from now; null removes the timer."""
+    try:
+        return game.modify_boss_timer(conn, user["id"], str(task_id), body.time_limit_hours)
     except (game.GameError, game.NotFound, game.Conflict) as error:
         raise _refuse(error) from None
 

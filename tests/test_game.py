@@ -602,6 +602,83 @@ def test_starting_a_boss_fails_an_expired_boss_before_checking_the_area(conn, ui
     assert conn.execute("SELECT status FROM bosses WHERE id = ?", (old["id"],)).fetchone()[0] == "failed"
 
 
+def test_retake_reactivates_the_same_boss_with_a_fresh_optional_deadline(conn, uid, monkeypatch):
+    game.set_area(conn, uid, "Work")
+    task = _boss_task(conn, uid, "Retake", steps=2)
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T12:00:00Z")
+    boss = game.start_boss(conn, uid, task, "Work", D, time_limit_hours=1)
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T13:00:00Z")
+    game.settle(conn, uid, D)
+
+    retaken = game.retake_boss(conn, uid, task["id"], time_limit_hours=3)
+
+    assert retaken["id"] == boss["id"]
+    assert retaken["status"] == "active" and retaken["deadline_at"] == "2026-12-10T16:00:00Z"
+    assert game.state(conn, uid, D)["failed_bosses"] == []
+    assert tasks.get_task(conn, task["id"])["status"] == "new"
+
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T16:00:00Z")
+    game.settle(conn, uid, D)
+    untimed = game.retake_boss(conn, uid, task["id"])
+    assert untimed["id"] == boss["id"] and untimed["deadline_at"] is None
+
+
+def test_retaking_a_late_completed_boss_reopens_its_task_and_resets_its_steps(conn, uid, monkeypatch):
+    game.set_area(conn, uid, "Work")
+    task = _boss_task(conn, uid, "Late", steps=2)
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T12:00:00Z")
+    boss = game.start_boss(conn, uid, task, "Work", D, time_limit_hours=1)
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T13:00:00Z")
+    tasks.update_task(conn, task["id"], uid, status="done")
+    assert game.state(conn, uid, D)["failed_bosses"][0]["id"] == boss["id"]
+
+    retaken = game.retake_boss(conn, uid, task["id"], time_limit_hours=2)
+
+    reopened = tasks.get_task(conn, task["id"])
+    assert retaken["status"] == "active" and retaken["hp"] == retaken["max_hp"] == 2
+    assert reopened["status"] == "new" and all(not item["done"] for item in reopened["checklist"])
+
+
+def test_retake_fails_when_another_boss_is_active_in_the_same_area(conn, uid, monkeypatch):
+    game.set_area(conn, uid, "Work")
+    overdue_task, active_task = _boss_task(conn, uid, "Overdue"), _boss_task(conn, uid, "Active")
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T12:00:00Z")
+    overdue = game.start_boss(conn, uid, overdue_task, "Work", D, time_limit_hours=1)
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T13:00:00Z")
+    game.settle(conn, uid, D)
+    game.start_boss(conn, uid, active_task, "Work", D)
+
+    with pytest.raises(game.Conflict, match="active boss"):
+        game.retake_boss(conn, uid, overdue_task["id"])
+    assert conn.execute("SELECT status FROM bosses WHERE id = ?", (overdue["id"],)).fetchone()[0] == "failed"
+
+
+def test_changing_a_boss_timer_resets_it_from_now_or_removes_it(conn, uid, monkeypatch):
+    game.set_area(conn, uid, "Work")
+    task = _boss_task(conn, uid, "Timer")
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T12:00:00Z")
+    boss = game.start_boss(conn, uid, task, "Work", D, time_limit_hours=5)
+
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T13:00:00Z")
+    changed = game.modify_boss_timer(conn, uid, task["id"], 2)
+    assert changed["id"] == boss["id"] and changed["deadline_at"] == "2026-12-10T15:00:00Z"
+
+    removed = game.modify_boss_timer(conn, uid, task["id"], None)
+    assert removed["id"] == boss["id"] and removed["deadline_at"] is None
+
+
+def test_an_expired_boss_timer_cannot_be_edited_instead_of_retaken(conn, uid, monkeypatch):
+    game.set_area(conn, uid, "Work")
+    task = _boss_task(conn, uid, "Timer")
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T12:00:00Z")
+    boss = game.start_boss(conn, uid, task, "Work", D, time_limit_hours=1)
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T13:00:00Z")
+
+    with pytest.raises(game.NotFound, match="No active boss"):
+        game.modify_boss_timer(conn, uid, task["id"], 2)
+    assert conn.execute("SELECT status FROM bosses WHERE id = ?", (boss["id"],)).fetchone()[0] == "failed"
+
+
 def test_finishing_a_timed_boss_at_its_deadline_fails_instead_of_defeating_it(conn, uid, monkeypatch):
     area = game.set_area(conn, uid, "Work")["id"]
     task = _boss_task(conn, uid, "Late", steps=1)

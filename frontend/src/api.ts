@@ -82,6 +82,7 @@ export type Game = {
   waiting: WaitingQuest[];
   bosses: Boss[];
   trophies: Boss[];
+  overdue_bosses?: Boss[];
   failed_bosses?: Boss[];
   trackers: Tracker[];
   encounters: Encounter[];

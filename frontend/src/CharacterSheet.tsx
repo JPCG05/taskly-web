@@ -91,16 +91,6 @@ export function CharacterSheet({ game, online }: Props) {
           </ul>
         </div>
       )}
-      {!!game.failed_bosses?.length && (
-        <div>
-          <h3 className="quest-subhead">Bosses failed</h3>
-          <ul className="trophies">
-            {game.failed_bosses.map((boss) => <li key={boss.id}>{boss.title}</li>)}
-          </ul>
-          <p className="hint">Their tasks stay open and can be started as bosses again.</p>
-        </div>
-      )}
-
       <div className="sheet-part">
         <h3 className="quest-subhead">Rewards</h3>
         {panel !== "rewards" && (

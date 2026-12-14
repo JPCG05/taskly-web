@@ -655,14 +655,14 @@ def build(settings: Settings) -> MCPServer:
             "Its steps, one text each, used only when the task has no checklist yet; ignored when it has "
             "one. Each step is a point of the boss's health."))] = None,
         time_limit_hours: Annotated[StrictInt | None, Field(ge=1, le=8760, description=(
-            "Optional whole-hour time limit, from 1 hour to 1 year. The timer starts now; if it expires, the boss fails "
+            "Optional whole-hour time limit, from 1 hour to 1 year. The timer starts now; if it expires, the boss becomes overdue "
             "and its task stays open."))] = None,
         retire: Annotated[bool, Field(description="true retires the task's active boss instead of starting one.")] = False,
         today: Annotated[DueDate | None, Field(description=GAME_TODAY_HELP)] = None,
     ) -> dict:
         """Make a task the area's boss: its checklist is its health, and ticking steps hurts it. An area has
         one active boss; a repeating or finished task can't be one. Optionally set a time limit in whole hours;
-        if it expires, the boss fails and its task stays open.
+        if it expires, the boss becomes overdue and its task stays open.
         Returns the boss."""
         user = _user.get()
         with connection() as conn:

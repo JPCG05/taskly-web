@@ -77,13 +77,14 @@ export function QuestScreen({ game, lists, local, enqueue }: Props) {
     </section>
   );
   const day = <DayPanel game={game} tasks={tasks} lists={lists} enqueue={enqueue} now={now} online={online} />;
+  const visibleBosses = [...game.bosses, ...(game.overdue_bosses ?? game.failed_bosses ?? [])];
   const bosses = (
     <section className="card quest-card" aria-labelledby="quest-bosses">
       <div className="quest-card-head"><h2 id="quest-bosses">Bosses</h2>{makeButton("boss")}</div>
       {making === "boss" && <BossForm game={game} lists={lists} onClose={() => setMaking(null)} />}
-      {game.bosses.length > 0 ? (
+      {visibleBosses.length > 0 ? (
         <ul className="bosses">
-          {game.bosses.map((boss) => (
+          {visibleBosses.map((boss) => (
             <BossCard key={boss.id} boss={boss} area={areaOf(boss.area_id)} task={boss.task_id ? tasks.get(boss.task_id) : undefined}
                       online={online} now={now} onOpen={setOpened} />
           ))}

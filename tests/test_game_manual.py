@@ -160,6 +160,59 @@ def test_a_boss_can_be_started_with_an_optional_time_limit(client):
         assert response.status_code == 422
 
 
+def test_an_overdue_boss_can_be_retaken_with_more_time(client, monkeypatch):
+    from taskly import game
+
+    area, home = new_area(client), new_list(client)
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T12:00:00Z")
+    started = boss(client, area, title="Deadline", list_id=home["id"], steps=steps("Finish"),
+                   time_limit_hours=1)
+    assert started.status_code == 201
+    task_id = started.json()["task_id"]
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T13:00:00Z")
+    assert state(client)["failed_bosses"][0]["id"] == started.json()["id"]
+
+    retaken = client.post(f"/api/bosses/{task_id}/retake", json={"time_limit_hours": 4})
+    assert retaken.status_code == 200, retaken.text
+    assert retaken.json()["id"] == started.json()["id"]
+    assert retaken.json()["status"] == "active"
+    assert retaken.json()["deadline_at"] == "2026-12-10T17:00:00Z"
+    assert state(client)["failed_bosses"] == []
+
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T17:00:00Z")
+    assert state(client)["failed_bosses"]
+    without_timer = client.post(f"/api/bosses/{task_id}/retake", json={})
+    assert without_timer.status_code == 200, without_timer.text
+    assert without_timer.json()["deadline_at"] is None
+    for hours in (0, -1, 8761, True, 1.5):
+        response = client.post(f"/api/bosses/{task_id}/retake", json={"time_limit_hours": hours})
+        assert response.status_code == 422
+
+
+def test_an_active_boss_timer_can_be_changed_or_removed(client, monkeypatch):
+    from taskly import game
+
+    area, home = new_area(client), new_list(client)
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T12:00:00Z")
+    started = boss(client, area, title="Deadline", list_id=home["id"], steps=steps("Finish"),
+                   time_limit_hours=5)
+    task_id = started.json()["task_id"]
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T13:00:00Z")
+    assert client.patch(f"/api/bosses/{task_id}/timer", json={"time_limit_hours": 2}).json()["deadline_at"] == \
+        "2026-12-10T15:00:00Z"
+    assert client.patch(f"/api/bosses/{task_id}/timer", json={"time_limit_hours": None}).json()["deadline_at"] is None
+    assert client.patch(f"/api/bosses/{task_id}/timer", json={"time_limit_hours": 1}).json()["deadline_at"] == \
+        "2026-12-10T14:00:00Z"
+    assert client.patch(f"/api/bosses/{task_id}/timer", json={}).status_code == 422
+    for hours in (0, -1, 8761, True, 1.5):
+        response = client.patch(f"/api/bosses/{task_id}/timer", json={"time_limit_hours": hours})
+        assert response.status_code == 422
+
+    monkeypatch.setattr(game, "_stamp", lambda: "2026-12-10T14:00:00Z")
+    assert client.patch(f"/api/bosses/{task_id}/timer", json={"time_limit_hours": 2}).status_code == 404
+    assert state(client)["overdue_bosses"][0]["id"] == started.json()["id"]
+
+
 def test_a_task_becomes_a_boss_and_gets_steps_only_if_it_has_none(client):
     work, body, home = new_area(client), new_area(client, "Body"), new_list(client)
     plain = new_task(client, home["id"], "Move house")

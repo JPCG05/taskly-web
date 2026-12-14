@@ -67,7 +67,7 @@ export function BossForm({ game, lists, onClose }: Props) {
         <input type="number" min={1} max={8760} step={1} inputMode="numeric" value={timeLimitHours}
                onChange={(e) => setTimeLimitHours(e.target.value)} />
       </Field>
-      <p className="hint">If time runs out, the boss fails and its task stays open.</p>
+      <p className="hint">If time runs out, the boss becomes overdue. Retake it to keep going.</p>
       {own > 0 ? (
         <p className="hint">Its checklist is its health: {own} {own === 1 ? "step" : "steps"}.</p>
       ) : (

@@ -669,14 +669,14 @@ const MODEL = {
     {
       id: "bosses", since: 12, x: 444, y: 2200,
       short: "a task with a checklist, as an enemy",
-      about: "A task made into an area's boss: its checklist steps are its health. Finishing the task before an optional deadline defeats it and pays XP by its step count; passing the deadline fails it without closing the task or paying XP.",
+      about: "A task made into an area's boss: its checklist steps are its health. Finishing the task before an optional deadline defeats it and pays XP by its step count; passing the deadline makes it overdue without closing the task or paying XP. It can be retaken from the Quest tab.",
       columns: [
         { name: "id", sql: "TEXT PRIMARY KEY", note: "A UUID made by the server." },
         { name: "user_id", sql: "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE" },
         { name: "area_id", sql: "TEXT NOT NULL REFERENCES areas(id)" },
         { name: "task_id", sql: "TEXT REFERENCES tasks(id) ON DELETE SET NULL", note: "Deleting the task leaves NULL here; the next `settle` retires the boss." },
         { name: "title", sql: "TEXT NOT NULL" },
-        { name: "status", sql: "TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'defeated', 'retired', 'failed'))" },
+        { name: "status", sql: "TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'defeated', 'retired', 'failed'))", note: "`failed` is shown as overdue and can be retaken." },
         { name: "steps", sql: "INTEGER CHECK (steps IS NULL OR steps >= 0)", note: "The checklist's length when it was defeated, which sets the XP (`min(100, 20 + 5 * steps)`)." },
         { name: "started_on", sql: "TEXT NOT NULL CHECK (date(started_on) IS started_on)" },
         { name: "ended_at", sql: "TEXT", note: "Set exactly when the boss is no longer active." },
@@ -685,9 +685,10 @@ const MODEL = {
       indexes: [{ name: "bosses_one_active", on: "user_id, area_id, active only, unique" }, { name: "bosses_task_id", on: "task_id" }],
       rules: [
         "An area has at most one active boss. A repeating or finished task can't be one, and it needs a checklist.",
-        "When a deadline passes the boss fails; the task remains open and no boss XP is paid. Completing the task at or after the deadline also fails the boss.",
+        "When a deadline passes the boss becomes overdue; the task remains open and no boss XP is paid. Completing the task at or after the deadline also makes it overdue. Retaking reactivates the same boss and starts any new time limit from then; if its task was complete, retaking resets its checklist.",
+        "An active timer can be reset to a new number of hours from now or cleared; an overdue boss must be retaken before its timer can be changed.",
       ],
-      code: "`game.py` (`start_boss`, `retire_boss`, `_defeat_boss`); the `start_boss` tool",
+      code: "`game.py` (`start_boss`, `retake_boss`, `retire_boss`, `_defeat_boss`); the `start_boss` tool",
     },
     {
       id: "trackers", since: 12, x: 824, y: 1260,
