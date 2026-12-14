@@ -11,9 +11,10 @@
   .scene { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 12px; background: #15112a; }
   .scene canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
   [hidden] { display: none !important; }
-  /* What he celebrates, over the scene: the day or a boss, and the XP it paid. */
-  #won { position: absolute; top: 10px; left: 50%; display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: rgb(16 12 24 / 0.72); color: #f4ece0; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; transform: translateX(-50%); }
-  #won::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ef5b45; }
+  /* What he celebrates, over the scene: the day, a boss or a tracker's week, and the XP it paid. A long tracker name ends in an ellipsis. */
+  #won { position: absolute; top: 10px; left: 50%; display: flex; align-items: center; gap: 6px; max-width: 84%; box-sizing: border-box; padding: 5px 12px; border-radius: 999px; background: rgb(16 12 24 / 0.72); color: #f4ece0; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; transform: translateX(-50%); }
+  #won::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ef5b45; }
+  #words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #won.boss { background: #e0b458; color: #2a1a06; box-shadow: 0 0 20px rgb(255 200 90 / 0.55); font-weight: 700; animation: drop 0.3s ease-out 0.5s both; }
   #won.boss::before { display: none; }
   #xp { position: absolute; top: 34%; left: 38%; padding: 2px 8px; border-radius: 999px; background: #ffd76a; color: #2a1a06; font-size: 12px; font-weight: 700; line-height: 16px; animation: rise 1.8s ease-out both; }
@@ -61,7 +62,7 @@
   @media (max-height: 300px) and (max-width: 539px) { :root[data-fixed] .scene { display: none; } }
 </style></head>
 <body><main>
-<div class="scene" id="scene"><canvas id="flat" width="720" height="360" role="img" aria-label="Your knight at camp"></canvas><canvas id="deep" role="img" aria-label="Your knight at camp" hidden></canvas><div role="status"><span id="won" hidden></span><span id="xp" hidden></span></div></div>
+<div class="scene" id="scene"><canvas id="flat" width="720" height="360" role="img" aria-label="Your knight at camp"></canvas><canvas id="deep" role="img" aria-label="Your knight at camp" hidden></canvas><div role="status"><span id="won" hidden><span id="words"></span></span><span id="xp" hidden></span></div></div>
 <div class="words">
 <p id="cap">Waiting for your knight...</p>
 <p id="note" hidden></p>
@@ -78,7 +79,7 @@
   var calm = media("(prefers-reduced-motion: reduce)");
   var ARMOR = {leather: ["#5c2a1c", "#b05a32"], plate: ["#5d6470", "#aab3c0"], gilded: ["#8a6418", "#e0aa3c"]};
   var FIRE = {embers: 0.55, steady: 1, roaring: 1.25};
-  var WON = {day: ["Day complete", 2500], boss: ["Boss defeated", 4200]}; // and how long each plays (celebrations.ts)
+  var WON = {day: ["Day complete", 2500], boss: ["Boss defeated", 4200], tracker: ["week done", 2500]}; // and how long each plays (celebrations.ts)
   var VERDICT = {cleared: "Cleared ✅", open: "In progress", rested: "Rested 🔥"};
   var OUTCOME = {carried: "Carried", rescheduled: "Moved", dropped: "Dropped", lapsed: "Lapsed"};
   var ROWS = 8;
@@ -147,7 +148,8 @@
   function worldState() {
     var knight = state.knight, won = toPlay();
     return {level: (state.hero && state.hero.level) || 1, fire: FIRE[knight.fire] ? knight.fire : "steady",
-            act: won ? won.kind : null, event: won ? won.event : undefined, still: calm || !onScreen || document.hidden};
+            act: won ? (won.kind === "boss" ? "boss" : "day") : null, event: won ? won.event : undefined, // a tracker's week plays the day's
+            still: calm || !onScreen || document.hidden};
   }
   function enter() {                                            // once there is both a world to make and a knight to show
     if (world || !make || !state || !state.knight || scene.hidden) { return; }
@@ -183,12 +185,12 @@
     if (won.event !== showing || again) {
       hush();
       showing = won.event;
-      $("won").textContent = WON[won.kind][0];
+      $("words").textContent = won.kind === "tracker" ? (won.name || "Tracker") + ": " + WON.tracker[0] : WON[won.kind][0];
       $("won").className = won.kind;
       $("won").hidden = false;
       timer = setTimeout(function () {
         over[won.event] = true;
-        if (state.day.cleared) { over["day:" + state.day.day] = true; } // a boss settles the day with it
+        if (won.kind === "boss" && state.day.cleared) { over["day:" + state.day.day] = true; } // a boss settles the day with it
         refresh();
       }, WON[won.kind][1]);
     }
