@@ -56,11 +56,12 @@ export function KnightScene({ game, covered }: { game: Game; covered: boolean })
   const worldRef = useRef<World | null>(null);
 
   const playing = celebration && pageVisible && inView && !covered && (ready || failed) ? celebration : null;
-  // A day cleared here counts in the streak before the server says so.
+  // A tracker's week plays the day's act (the world knows day and boss). A day cleared here counts in the
+  // streak before the server says so.
   const streak = Math.max(game.streak.streak, game.day.cleared ? 1 : 0);
   const state: WorldState = {
     level, fire: fireSize(level, streak, game.streak.best, bossFellToday(game)),
-    act: playing?.kind ?? null, event: playing?.event, still: reduced || !pageVisible || !onScreen,
+    act: playing ? (playing.kind === "boss" ? "boss" : "day") : null, event: playing?.event, still: reduced || !pageVisible || !onScreen,
   };
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -166,12 +167,13 @@ export function KnightScene({ game, covered }: { game: Game; covered: boolean })
   );
 }
 
-function Won({ celebration: { kind, xp } }: { celebration: Celebration }) {
+function Won({ celebration: { kind, xp, name } }: { celebration: Celebration }) {
+  const words = kind === "boss" ? "Boss defeated" : kind === "tracker" ? `${name}: week done` : "Day complete";
   return (
     <div className={`knight-won ${kind}`}>
       <span className="knight-chip knight-title">
         {kind === "boss" ? <Swords size={18} aria-hidden="true" /> : <span className="knight-dot" />}
-        {kind === "boss" ? "Boss defeated" : "Day complete"}
+        <span className="knight-words">{words}</span>
       </span>
       <span className="knight-chip knight-xp">+{xp} XP</span>
     </div>

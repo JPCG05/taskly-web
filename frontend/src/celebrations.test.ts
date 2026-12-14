@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Boss, DayQuest, Game } from "./api";
+import type { Boss, DayQuest, Game, Tracker } from "./api";
 import { addSeen, bossFellToday, CELEBRATION_MS, celebrationFor, parseSeen } from "./celebrations";
 
 const trophy = (id: string, ended_at: string, max_hp = 3): Boss => ({
@@ -10,7 +10,7 @@ const quest = (area_id: string | null, extra: Partial<DayQuest> = {}): DayQuest 
 });
 
 // 2026-12-10. The server's pose is idle unless a test says otherwise.
-function game(extra: { cleared?: boolean; closed?: boolean; pose?: Game["knight"]["pose"]; trophies?: Boss[]; quests?: DayQuest[]; bosses?: Boss[] } = {}): Game {
+function game(extra: { cleared?: boolean; closed?: boolean; pose?: Game["knight"]["pose"]; trophies?: Boss[]; quests?: DayQuest[]; bosses?: Boss[]; trackers?: Tracker[] } = {}): Game {
   return {
     today: "2026-12-10",
     settings: { debrief_at: "20:00" },
@@ -20,9 +20,15 @@ function game(extra: { cleared?: boolean; closed?: boolean; pose?: Game["knight"
     },
     trophies: extra.trophies ?? [],
     bosses: extra.bosses ?? [],
+    trackers: extra.trackers ?? [],
     knight: { armor: "leather", props: [], pose: extra.pose ?? "idle" }, // as an older copy has it: no chapter, fire or celebrate
   } as unknown as Game;
 }
+// A tracker as the server sends it; 2026-12-10 is in 2026-W50.
+const tracker = (id: string, name: string, week_met: boolean, archived = false): Tracker => ({
+  id, name, area: null, unit: "count", direction: "at_least", target: 5, period: "week", week_days: null,
+  archived, today_total: 1, week_total: week_met ? 5 : 4, week_met, day_hit: true,
+});
 // A moment on 2026-12-10 by the device's clock, as the server writes it (UTC).
 const todayAt = (hour: number) => new Date(2026, 11, 10, hour).toISOString();
 
@@ -97,8 +103,35 @@ test("whether a boss fell today, seen or not: the fire stays big", () => {
   expect(bossFellToday(game())).toBe(false);
 });
 
+test("a tracker's met week, once a week, with its name and 15 XP", () => {
+  const g = game({ trackers: [tracker("w", "Workouts", true)] });
+  expect(celebrationFor(g, [])).toEqual({ kind: "tracker", event: "tracker:w:2026-W50", settles: ["tracker:w:2026-W50"], xp: 15, name: "Workouts" });
+  expect(celebrationFor(g, ["tracker:w:2026-W50"])).toBeNull();
+  // Last week's doesn't count for this one.
+  expect(celebrationFor(g, ["tracker:w:2026-W49"])?.event).toBe("tracker:w:2026-W50");
+});
+
+test("a tracker not met yet, or archived, is nothing", () => {
+  expect(celebrationFor(game({ trackers: [tracker("w", "Workouts", false)] }), [])).toBeNull();
+  expect(celebrationFor(game({ trackers: [tracker("w", "Workouts", true, true)] }), [])).toBeNull();
+});
+
+test("the day first, then each tracker in turn", () => {
+  const g = game({ cleared: true, pose: "victory", quests: [quest(null)], trackers: [tracker("w", "Workouts", true), tracker("r", "Reading", true)] });
+  expect(celebrationFor(g, [])).toMatchObject({ kind: "day", settles: ["day:2026-12-10"] });
+  expect(celebrationFor(g, ["day:2026-12-10"])?.event).toBe("tracker:w:2026-W50");
+  expect(celebrationFor(g, ["day:2026-12-10", "tracker:w:2026-W50"])?.event).toBe("tracker:r:2026-W50");
+});
+
+test("a boss settles the day with it, and the tracker still plays after", () => {
+  const g = game({ cleared: true, pose: "victory", trophies: [trophy("b2", todayAt(11))], trackers: [tracker("w", "Workouts", true)] });
+  const boss = celebrationFor(g, []);
+  expect(boss).toMatchObject({ kind: "boss", settles: ["boss:b2", "day:2026-12-10"] });
+  expect(celebrationFor(g, boss!.settles)?.event).toBe("tracker:w:2026-W50");
+});
+
 test("how long each takes", () => {
-  expect(CELEBRATION_MS).toEqual({ day: 2500, boss: 4200 });
+  expect(CELEBRATION_MS).toEqual({ day: 2500, boss: 4200, tracker: 2500 });
 });
 
 test("the seen events: parsed defensively, added once, kept short", () => {

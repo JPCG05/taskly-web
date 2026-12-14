@@ -1,18 +1,20 @@
 // What the knight celebrates on the Quest tab, pure (KnightScene plays it): the day, once its last quest is
-// done, and a boss that fell. Each once per event: "day:<date>" and "boss:<id>", kept as seen on the device.
+// done, a boss that fell, and a tracker's week once the server says it's met. Each once per event:
+// "day:<date>", "boss:<id>" and "tracker:<id>:<ISO week>", kept as seen on the device.
 import type { Boss, Game } from "./api";
 import { localDay } from "./due";
-import { bossXp, dayAwards } from "./gameRules";
+import { bossXp, dayAwards, isoWeek, TRACKER_WEEK_XP } from "./gameRules";
 
 export type Celebration = {
-  kind: "day" | "boss";
+  kind: "day" | "boss" | "tracker";
   event: string;
   settles: string[]; // the events that count as seen once it has played
   xp: number;
+  name?: string; // the tracker's
 };
 
 // How long each plays; the boss's sword goes up BOSS_RISE_MS in, once he's on his feet.
-export const CELEBRATION_MS = { day: 2500, boss: 4200 };
+export const CELEBRATION_MS = { day: 2500, boss: 4200, tracker: 2500 };
 export const BOSS_RISE_MS = 500;
 
 // A boss whose task was finished here has fallen before any answer: it comes first.
@@ -32,15 +34,25 @@ function trophiesToday(game: Game): Boss[] {
 export const bossFellToday = (game: Game): boolean => bossesToday(game).length > 0;
 
 // A boss comes before the day, and the day's own celebration is settled with it: never two in a row for one tick.
+// Trackers come after, one at a time, each settling only itself.
 export function celebrationFor(game: Game, seen: string[]): Celebration | null {
   const dayEvent = `day:${game.day.day}`;
   const days = game.day.cleared && !seen.includes(dayEvent) ? [dayEvent] : [];
   const boss = bossesToday(game).find((b) => !seen.includes(`boss:${b.id}`));
   if (boss) return { kind: "boss", event: `boss:${boss.id}`, settles: [`boss:${boss.id}`, ...days], xp: bossXp(boss.max_hp) };
-  if (days.length === 0) return null;
-  const areas = game.day.quests.filter((q) => q.kind === "quest" && q.outcome === "done").map((q) => q.area_id);
-  const xp = dayAwards(game.day.id, areas).reduce((sum, [, , amount]) => sum + amount, 0);
-  return { kind: "day", event: dayEvent, settles: days, xp };
+  if (days.length > 0) {
+    const areas = game.day.quests.filter((q) => q.kind === "quest" && q.outcome === "done").map((q) => q.area_id);
+    const xp = dayAwards(game.day.id, areas).reduce((sum, [, , amount]) => sum + amount, 0);
+    return { kind: "day", event: dayEvent, settles: days, xp };
+  }
+  const week = isoWeek(game.today);
+  for (const tracker of game.trackers ?? []) { // an older copy has none
+    const event = `tracker:${tracker.id}:${week}`;
+    if (tracker.week_met && !tracker.archived && !seen.includes(event)) {
+      return { kind: "tracker", event, settles: [event], xp: TRACKER_WEEK_XP, name: tracker.name };
+    }
+  }
+  return null;
 }
 
 // localStorage taskly.questSeen: the celebrations already played on this device.

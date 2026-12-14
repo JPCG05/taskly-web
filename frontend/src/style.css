@@ -770,7 +770,10 @@ button.clear-done { align-self: flex-start; }
 }
 .knight-camp { top: 4%; left: 2.5%; background: rgb(16 12 24 / 0.6); color: #f4ece0; font-weight: 500; transition: opacity 0.2s; }
 .knight-title { top: 4%; left: 50%; display: flex; align-items: center; gap: 8px; background: rgb(16 12 24 / 0.72); color: #f4ece0; transform: translateX(-50%); }
-.knight-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef5b45; }
+.knight-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #ef5b45; }
+/* A tracker's name can be long: the chip stays on the scene and ends in an ellipsis. */
+.knight-title { max-width: 84%; }
+.knight-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .knight-won.boss .knight-title { gap: 10px; padding: 10px 20px; background: #e0b458; color: #2a1a06; box-shadow: 0 0 32px rgb(255 200 90 / 0.55); font-size: 16px; font-weight: 700; }
 .knight-xp { top: 28%; left: 37.5%; padding: 4px 10px; background: #ffd76a; color: #2a1a06; font-size: 13px; font-weight: 700; animation: knight-xp 1.8s ease-out both; }
 .knight-won.boss .knight-xp { top: 26%; left: 42%; }
