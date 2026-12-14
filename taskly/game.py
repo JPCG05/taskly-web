@@ -1057,13 +1057,21 @@ def _knight(conn: sqlite3.Connection, user_id: int, level: int, day: dict, strea
     event is the page's (celebrations.ts), so a view can tell one win from the next."""
     boss = conn.execute("SELECT source_key, xp FROM xp_ledger WHERE user_id = ? AND source = 'boss' AND day = ? "
                         "ORDER BY rowid DESC LIMIT 1", (user_id, day["day"])).fetchone()
+    tracker = conn.execute(
+        """SELECT l.id, l.source_key, l.xp, t.name FROM xp_ledger l JOIN trackers t ON t.id = substr(l.source_key, 1, instr(l.source_key, ':') - 1)
+           WHERE l.user_id = ? AND l.source = 'tracker_week' AND l.day = ? ORDER BY l.id DESC LIMIT 1""",
+        (user_id, day["day"])).fetchone()
     won = None
     if boss is not None:
         won = {"kind": "boss", "event": f"boss:{boss['source_key']}", "xp": boss["xp"]}
-    elif day["cleared"]:
-        xp = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM xp_ledger WHERE user_id = ? AND source = 'day' AND day = ?",
-                          (user_id, day["day"])).fetchone()[0]
-        won = {"kind": "day", "event": f"day:{day['day']}", "xp": xp}
+    else:
+        if day["cleared"]:
+            paid = conn.execute("SELECT COALESCE(SUM(xp), 0), MAX(id) FROM xp_ledger WHERE user_id = ? AND source = 'day' AND day = ?",
+                                (user_id, day["day"])).fetchone()
+            won = {"kind": "day", "event": f"day:{day['day']}", "xp": paid[0]}
+        # A tracker's met week, when it came after the day (or there is no day to celebrate).
+        if tracker is not None and (won is None or paid[1] is None or tracker["id"] > paid[1]):
+            won = {"kind": "tracker", "event": f"tracker:{tracker['source_key']}", "xp": tracker["xp"], "name": tracker["name"]}
     return {"armor": game_rules.armor_tier(level), "props": game_rules.props(level),
             "pose": "victory" if won else "rest" if day["closed"] else "idle",
             "chapter": game_rules.chapter(level),
