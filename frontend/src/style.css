@@ -5,20 +5,20 @@
   color-scheme: light dark;
   --ground: #eae7e7;        /* neutral-200: the page */
   --raised: #f8f4f4;        /* neutral-100: cards, the active pill, inputs */
-  --track: #d7d3d3;         /* neutral-300: pill tracks, faint borders, the ring's track */
+  --track: #333131;         /* neutral-300: pill tracks, faint borders, the ring's track */
   --outline: #bab6b6;       /* neutral-400: round buttons, action pills, dashed boxes */
   --box: #9b9797;           /* neutral-500: an unticked box, the New dot */
   --muted: #605d5d;         /* neutral-700: "added by", labels */
   --soft: #444141;          /* neutral-800: chip text, the Done dot */
   --text: #2d2b2b;          /* neutral-900 */
-  --tint: #fff2ef;          /* accent-2-100: the In progress column, the timer's blob, hovers */
-  --tint-strong: #ffe0da;   /* accent-2-200: blobs, avatars, the In progress chip */
-  --tint-line: #ff9784;     /* accent-2-400: an action pill's hover border */
-  --brand: #ef6853;         /* accent-2-500: the mark, the ring, sessions, the sync dot */
-  --primary: #c94b39;       /* accent-2-600: Add, Play, the active tab, a ticked box */
-  --primary-hover: #9e3526; /* accent-2-700 */
-  --link: #9e3526;          /* accent-2-700: Settings, New list */
-  --on-tint: #71261b;       /* accent-2-800: text on tinted fills */
+  --tint: #eff1ff;          /* accent-2-100: the In progress column, the timer's blob, hovers */
+  --tint-strong: #002499;   /* accent-2-200: blobs, avatars, the In progress chip */
+  --tint-line: #95ccff;     /* accent-2-400: an action pill's hover border */
+  --brand: #4ea8e4;         /* accent-2-500: the mark, the ring, sessions, the sync dot */
+  --primary: #398fc9;       /* accent-2-600: Add, Play, the active tab, a ticked box */
+  --primary-hover: #4440f3; /* accent-2-700 */
+  --link: #659bff;          /* accent-2-700: Settings, New list */
+  --on-tint: #a0aec7;       /* accent-2-800: text on tinted fills */
   --on-primary: #f8f4f4;    /* neutral-100 */
   --bar: #2d2b2b;           /* neutral-900: the phone's tab bar */
   --bar-text: #bab6b6;      /* neutral-400 */
@@ -29,7 +29,7 @@
   /* The Quest tab: a quiet gold for levels and rewards, the night behind the campfire, the fire's glow
      and a boss's HP bar. */
   --quest-gold: #8a6418;
-  --hp: #a33a33;
+  --hp: #346aaf;
 }
 
 /* Dark follows the device unless the header's button chose one (data-theme, see theme.ts).
@@ -39,18 +39,18 @@
   :root:not([data-theme="light"]) {
     --ground: #1c1a1a;
     --raised: #2a2727;
-    --track: #3a3636;
-    --outline: #575252;
-    --box: #7d7979;
+    --track: #6d99ff;
+    --outline: #bab6b6;
+    --box: #9b9797;
     --muted: #aaa5a5;
     --soft: #d7d3d3;
     --text: #f3efef;
-    --tint: #33231f;
-    --tint-strong: #4a2b25;
-    --tint-line: #b35a49;
-    --primary-hover: #dd5a46;
-    --link: #ff9784;
-    --on-tint: #ffc4b9;
+    --tint: #1f1f33;
+    --tint-strong: #4264a3;
+    --tint-line: #95ccff;
+    --primary-hover: #4440f3;
+    --link: #659bff;
+    --on-tint: #90b1ef;
     --bar: #383333;
     --bar-text: #9b9797;
     --chip-new: #1c1a1a;
@@ -58,25 +58,25 @@
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
     --shadow-md: 0 3px 10px rgb(0 0 0 / 0.5);
     --quest-gold: #e2b85c;
-    --hp: #e86f63;
+    --hp: #63ace8;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --ground: #1c1a1a;
   --raised: #2a2727;
-  --track: #3a3636;
+  --track: #333336;
   --outline: #575252;
   --box: #7d7979;
   --muted: #aaa5a5;
   --soft: #d7d3d3;
   --text: #f3efef;
-  --tint: #33231f;
-  --tint-strong: #4a2b25;
-  --tint-line: #b35a49;
-  --primary-hover: #dd5a46;
-  --link: #ff9784;
-  --on-tint: #ffc4b9;
+  --tint: #111169;
+  --tint-strong: #231c9e;
+  --tint-line: #95ccff;
+  --primary-hover: #4440f3;
+  --link: #659bff;
+  --on-tint: #90b1ef;
   --bar: #383333;
   --bar-text: #9b9797;
   --chip-new: #1c1a1a;
@@ -84,9 +84,33 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
   --shadow-md: 0 3px 10px rgb(0 0 0 / 0.5);
   --quest-gold: #e2b85c;
-  --hp: #e86f63;
+  --hp: #63ace8;
 }
-:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="light"] { 
+  color-scheme: light;
+  --ground: #eae7e7;
+  --raised: #f8f4f4;
+  --track: #6d99ff;
+  --outline: #bab6b6;
+  --box: #9b9797;
+  --muted: #1c1e39;
+  --soft: #444141;
+  --text: #2d2b2b;
+  --tint: #ced4ff;
+  --tint-strong: #7aa3e0;
+  --tint-line: #95ccff;
+  --primary-hover: #4440f3;
+  --link: #002b7b;
+  --on-tint: #002d80;
+  --bar: #2d2b2b;
+  --bar-text: #bab6b6;
+  --chip-new: #eae7e7;
+  --chip-done: #d7d3d3;
+  --shadow-sm: 0 1px 2px rgb(45 43 43 / 0.14);
+  --shadow-md: 0 3px 10px rgb(45 43 43 / 0.16);
+  --quest-gold: #d69200;
+  --hp: #346aaf;
+}
 
 /* ---------- Base ---------- */
 
