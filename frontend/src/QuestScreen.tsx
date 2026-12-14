@@ -85,7 +85,7 @@ export function QuestScreen({ game, lists, local, enqueue }: Props) {
         <ul className="bosses">
           {game.bosses.map((boss) => (
             <BossCard key={boss.id} boss={boss} area={areaOf(boss.area_id)} task={boss.task_id ? tasks.get(boss.task_id) : undefined}
-                      online={online} onOpen={setOpened} />
+                      online={online} now={now} onOpen={setOpened} />
           ))}
         </ul>
       ) : making !== "boss" && <Empty>Something big with steps: each step you tick is a hit. One boss per area.</Empty>}

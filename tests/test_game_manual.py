@@ -147,6 +147,19 @@ def test_a_new_boss_brings_its_task_and_steps(client):
     assert after["bosses"] == [] and [b["title"] for b in after["trophies"]] == ["Taxes"] and after["hero"]["xp"] > 0
 
 
+def test_a_boss_can_be_started_with_an_optional_time_limit(client):
+    area, home = new_area(client), new_list(client)
+    started = boss(client, area, title="Deadline", list_id=home["id"], steps=steps("Finish"),
+                   time_limit_hours=24)
+    assert started.status_code == 201, started.text
+    assert started.json()["deadline_at"] is not None
+    assert state(client)["bosses"][0]["deadline_at"] == started.json()["deadline_at"]
+    for hours in (0, -1, 8761, True, 1.5):
+        response = boss(client, new_area(client, f"Area {hours}"), title="Invalid", list_id=home["id"],
+                        steps=steps("Finish"), time_limit_hours=hours)
+        assert response.status_code == 422
+
+
 def test_a_task_becomes_a_boss_and_gets_steps_only_if_it_has_none(client):
     work, body, home = new_area(client), new_area(client, "Body"), new_list(client)
     plain = new_task(client, home["id"], "Move house")

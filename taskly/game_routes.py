@@ -102,6 +102,7 @@ class BossBody(BaseModel):
     title: Title | None = None
     list_id: UUID | None = None
     steps: Checklist = []
+    time_limit_hours: Annotated[StrictInt, Field(ge=1, le=8760)] | None = None
 
 
 class EncounterBody(BaseModel):
@@ -248,7 +249,8 @@ def start_boss(body: BossBody, user: CurrentUser, conn: Conn) -> dict:
             except sqlite3.IntegrityError:  # the list was deleted since the role check
                 raise HTTPException(status_code=404, detail="No such list") from None
             made = task["id"]
-        boss = game.start_boss(conn, user["id"], {**task, "checklist": new_steps or task["checklist"]}, str(body.area_id), today)
+        boss = game.start_boss(conn, user["id"], {**task, "checklist": new_steps or task["checklist"]}, str(body.area_id), today,
+                               time_limit_hours=body.time_limit_hours)
     except (game.GameError, game.NotFound, game.Conflict) as error:
         if made:
             tasks.delete_task(conn, made)

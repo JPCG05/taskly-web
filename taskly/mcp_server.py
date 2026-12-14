@@ -24,7 +24,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, WithJsonSchema
+from pydantic import AfterValidator, BaseModel, Field, StrictInt, StringConstraints, WithJsonSchema
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -654,11 +654,15 @@ def build(settings: Settings) -> MCPServer:
         steps: Annotated[list[ItemText] | None, Field(max_length=CHECKLIST_MAX, description=(
             "Its steps, one text each, used only when the task has no checklist yet; ignored when it has "
             "one. Each step is a point of the boss's health."))] = None,
+        time_limit_hours: Annotated[StrictInt | None, Field(ge=1, le=8760, description=(
+            "Optional whole-hour time limit, from 1 hour to 1 year. The timer starts now; if it expires, the boss fails "
+            "and its task stays open."))] = None,
         retire: Annotated[bool, Field(description="true retires the task's active boss instead of starting one.")] = False,
         today: Annotated[DueDate | None, Field(description=GAME_TODAY_HELP)] = None,
     ) -> dict:
         """Make a task the area's boss: its checklist is its health, and ticking steps hurts it. An area has
-        one active boss; a repeating or finished task can't be one. A refusal changes nothing.
+        one active boss; a repeating or finished task can't be one. Optionally set a time limit in whole hours;
+        if it expires, the boss fails and its task stays open.
         Returns the boss."""
         user = _user.get()
         with connection() as conn:
@@ -671,7 +675,8 @@ def build(settings: Settings) -> MCPServer:
                 if steps and not task["checklist"]:
                     new_steps = _items(steps, [])
                     task = {**task, "checklist": new_steps}  # so the game checks it, before anything is written
-                boss = game.start_boss(conn, user["id"], task, found["id"], game.today_for(conn, user["id"], today))
+                boss = game.start_boss(conn, user["id"], task, found["id"], game.today_for(conn, user["id"], today),
+                                       time_limit_hours=time_limit_hours)
                 if new_steps is not None:
                     if tasks.update_task(conn, task["id"], user["id"], checklist=new_steps) is None:
                         raise ToolError("No such task. Task ids come from list_tasks.")

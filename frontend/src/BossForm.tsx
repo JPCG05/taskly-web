@@ -19,11 +19,15 @@ export function BossForm({ game, lists, onClose }: Props) {
   const [area, setArea] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [steps, setSteps] = useState<DraftStep[]>([]);
+  const [timeLimitHours, setTimeLimitHours] = useState("");
   const server = useGameCall();
   const list = pickList(lists, picked, savedList());
   const areaId = areas.some((a) => a.id === area) ? area : (areas[0]?.id ?? "");
   const own = task?.checklist.length ?? 0;
-  const ready = !!areaId && (own > 0 || steps.length > 0) && (!!task || (!!title.trim() && !!list));
+  const parsedTimeLimit = timeLimitHours === "" ? null : Number(timeLimitHours);
+  const validTimeLimit = parsedTimeLimit === null ||
+    (Number.isInteger(parsedTimeLimit) && parsedTimeLimit >= 1 && parsedTimeLimit <= 8760);
+  const ready = !!areaId && (own > 0 || steps.length > 0) && (!!task || (!!title.trim() && !!list)) && validTimeLimit;
 
   if (areas.length === 0) {
     return (
@@ -38,7 +42,8 @@ export function BossForm({ game, lists, onClose }: Props) {
 
   async function start() {
     const what = task ? { task_id: task.id } : { title: title.trim(), list_id: list };
-    if (await server.call("POST", "/api/bosses", { ...what, area_id: areaId, today: game.today, steps })) onClose();
+    const timeLimit = parsedTimeLimit === null ? {} : { time_limit_hours: parsedTimeLimit };
+    if (await server.call("POST", "/api/bosses", { ...what, area_id: areaId, today: game.today, steps, ...timeLimit })) onClose();
   }
 
   return (
@@ -58,6 +63,11 @@ export function BossForm({ game, lists, onClose }: Props) {
         {!task && lists.length > 1 && list && <Field label="List"><Select value={list} options={listOptions(lists)} onChange={setPicked} /></Field>}
       </div>
       {!task && lists.length === 0 && <p className="hint">A boss is a task on a list: make a list on the List screen first.</p>}
+      <Field label="Time limit (hours, optional)">
+        <input type="number" min={1} max={8760} step={1} inputMode="numeric" value={timeLimitHours}
+               onChange={(e) => setTimeLimitHours(e.target.value)} />
+      </Field>
+      <p className="hint">If time runs out, the boss fails and its task stays open.</p>
       {own > 0 ? (
         <p className="hint">Its checklist is its health: {own} {own === 1 ? "step" : "steps"}.</p>
       ) : (
