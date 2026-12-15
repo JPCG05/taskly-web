@@ -416,7 +416,7 @@ def test_migration_14_lets_an_encounter_have_no_link_and_keeps_the_old_ones(tmp_
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(insert, ("e2", "Walk", "", None))
 
-    assert db.migrate(path) == len(db.MIGRATIONS) == 14
+    assert db.migrate(path) == len(db.MIGRATIONS) == 15
     with sqlite3.connect(path) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         assert conn.execute("SELECT id, title, url, state, feedback FROM encounters").fetchall() == [("e1", "Read", "https://example.com", "offered", 1)]
@@ -427,3 +427,26 @@ def test_migration_14_lets_an_encounter_have_no_link_and_keeps_the_old_ones(tmp_
         assert conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'encounters_user_day'").fetchone()
         conn.execute("DELETE FROM users")
         assert conn.execute("SELECT COUNT(*) FROM encounters").fetchone()[0] == 0  # they still go with their user
+
+
+def test_migration_15_adds_boss_deadlines_and_failed_status(tmp_path, monkeypatch):
+    path = str(tmp_path / "taskly.db")
+    migrate_to(path, 14, monkeypatch)
+    with sqlite3.connect(path) as conn:
+        conn.executescript("""
+            INSERT INTO users (username, password_hash) VALUES ('maria', 'x');
+            INSERT INTO lists (id, name, owner_id) VALUES ('l1', 'Home', 1);
+            INSERT INTO tasks (id, list_id, title) VALUES ('t1', 'l1', 'Timed');
+            INSERT INTO areas (id, user_id, name) VALUES ('a1', 1, 'Work');
+            INSERT INTO bosses (id, user_id, area_id, task_id, title, started_on)
+                VALUES ('b1', 1, 'a1', 't1', 'Timed', '2026-12-10');
+        """)
+
+    assert db.migrate(path) == 15
+    with closing(db.connect(path)) as conn, conn:
+        boss = conn.execute("SELECT status, deadline_at FROM bosses WHERE id = 'b1'").fetchone()
+        assert (boss["status"], boss["deadline_at"]) == ("active", None)
+        conn.execute("UPDATE bosses SET status = 'failed', ended_at = '2026-12-10T12:00:00Z' WHERE id = 'b1'")
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'bosses_one_active'").fetchone()
+        assert conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'bosses_task_id'").fetchone()

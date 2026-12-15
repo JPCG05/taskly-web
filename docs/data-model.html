@@ -391,7 +391,7 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
 // The schema as data. The page and docs/data-model.svg are both drawn from it.
 // since/until: the schema versions (PRAGMA user_version) a table, column or reference exists in.
 const MODEL = {
-  version: 14,
+  version: 15,
   // From schema 4 the OAuth tables need a band below the others, and from schema 12 the Quest tables another.
   canvas: { width: 1160, height: 700, tall: { since: 4, height: 1210 }, taller: { since: 12, height: 2600 } },
   versions: {
@@ -408,7 +408,8 @@ const MODEL = {
     11: { text: "Tasks can have a checklist: `tasks.checklist`, a JSON array of steps or NULL. Ticking a step moves the task along the board. Existing tasks have none." },
     12: { text: "The Quest layer: a daily-quest game over the tasks. `game_profiles`, `areas`, `days`, `day_quests`, `bosses`, `trackers`, `tracker_logs`, `encounters` and `xp_ledger`. Deleting a task keeps its quests and bosses (`task_id` becomes NULL), and XP is only ever added to the ledger. Nothing existing changed." },
     13: { text: "`days.planned_at`: when a day was first planned. Finishing a task clears a day only once it has been planned, so a quest carried to tomorrow and finished early doesn't clear tomorrow before its plan. Existing days have none." },
-    14: { text: "The current schema. `encounters.url` may be empty: a side quest the person writes on the page needs no link. SQLite can't change a CHECK, so the table was made again with its rows; its columns are the same." },
+    14: { text: "`encounters.url` may be empty: a side quest the person writes on the page needs no link. SQLite can't change a CHECK, so the table was made again with its rows; its columns are the same." },
+    15: { text: "The current schema. Bosses may have an optional deadline; when it passes an active boss fails, but its task stays open. SQLite can't change a CHECK, so the table was made again with its rows; existing bosses have no deadline." },
   },
   tables: [
     {
@@ -668,23 +669,26 @@ const MODEL = {
     {
       id: "bosses", since: 12, x: 444, y: 2200,
       short: "a task with a checklist, as an enemy",
-      about: "A task made into an area's boss: its checklist steps are its health. Finishing the task defeats it and pays XP by its step count.",
+      about: "A task made into an area's boss: its checklist steps are its health. Finishing the task before an optional deadline defeats it and pays XP by its step count; passing the deadline makes it overdue without closing the task or paying XP. It can be retaken from the Quest tab.",
       columns: [
         { name: "id", sql: "TEXT PRIMARY KEY", note: "A UUID made by the server." },
         { name: "user_id", sql: "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE" },
         { name: "area_id", sql: "TEXT NOT NULL REFERENCES areas(id)" },
         { name: "task_id", sql: "TEXT REFERENCES tasks(id) ON DELETE SET NULL", note: "Deleting the task leaves NULL here; the next `settle` retires the boss." },
         { name: "title", sql: "TEXT NOT NULL" },
-        { name: "status", sql: "TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'defeated', 'retired'))" },
+        { name: "status", sql: "TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'defeated', 'retired', 'failed'))", note: "`failed` is shown as overdue and can be retaken." },
         { name: "steps", sql: "INTEGER CHECK (steps IS NULL OR steps >= 0)", note: "The checklist's length when it was defeated, which sets the XP (`min(100, 20 + 5 * steps)`)." },
         { name: "started_on", sql: "TEXT NOT NULL CHECK (date(started_on) IS started_on)" },
         { name: "ended_at", sql: "TEXT", note: "Set exactly when the boss is no longer active." },
+        { name: "deadline_at", sql: "TEXT", note: "Optional UTC deadline, set from the requested whole-hour time limit when the boss starts; NULL for untimed bosses. Existing bosses have none." },
       ],
       indexes: [{ name: "bosses_one_active", on: "user_id, area_id, active only, unique" }, { name: "bosses_task_id", on: "task_id" }],
       rules: [
         "An area has at most one active boss. A repeating or finished task can't be one, and it needs a checklist.",
+        "When a deadline passes the boss becomes overdue; the task remains open and no boss XP is paid. Completing the task at or after the deadline also makes it overdue. Retaking reactivates the same boss and starts any new time limit from then; if its task was complete, retaking resets its checklist.",
+        "An active timer can be reset to a new number of hours from now or cleared; an overdue boss must be retaken before its timer can be changed.",
       ],
-      code: "`game.py` (`start_boss`, `retire_boss`, `_defeat_boss`); the `start_boss` tool",
+      code: "`game.py` (`start_boss`, `retake_boss`, `retire_boss`, `_defeat_boss`); the `start_boss` tool",
     },
     {
       id: "trackers", since: 12, x: 824, y: 1260,

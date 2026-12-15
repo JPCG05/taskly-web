@@ -639,9 +639,12 @@ def test_start_boss_with_steps_then_ticking_them_defeats_it(client, token, conn)
     game.set_area(conn, _maria(conn), "Health")
     work = new_list(client, "Work")
     task = new_task(client, work["id"], "Ship it")
+    invalid = call(client, token, "start_boss", task_id=task["id"], area="Health", today=DAY,
+                   steps=["One"], time_limit_hours=1.5)
+    assert isinstance(invalid, str) and "time_limit_hours" in invalid
     boss = call(client, token, "start_boss", task_id=task["id"], area="health", today=DAY,
-                steps=["One", "Two", "Three"])
-    assert boss["max_hp"] == 3 and boss["hp"] == 3 and boss["status"] == "active"
+                steps=["One", "Two", "Three"], time_limit_hours=24)
+    assert boss["max_hp"] == 3 and boss["hp"] == 3 and boss["status"] == "active" and boss["deadline_at"]
     for step in ("One", "Two", "Three"):
         call(client, token, "check_item", task_id=task["id"], item=step, today=DAY)
     state = call(client, token, "get_game", today=DAY)

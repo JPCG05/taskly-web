@@ -53,8 +53,9 @@ export type GameDay = {
 };
 export type WaitingQuest = { id: number; task_id: string; title: string; area_id: string | null; day: string };
 export type Boss = {
-  id: string; task_id?: string | null; title: string; area_id: string; status: "active" | "defeated" | "retired";
+  id: string; task_id?: string | null; title: string; area_id: string; status: "active" | "defeated" | "retired" | "failed";
   hp: number; max_hp: number; started_on: string; ended_at: string | null;
+  deadline_at?: string | null;
   fell?: boolean; // the view's: its task is done here, and the server hasn't answered yet (gameView)
 };
 export type Tracker = {
@@ -81,6 +82,8 @@ export type Game = {
   waiting: WaitingQuest[];
   bosses: Boss[];
   trophies: Boss[];
+  overdue_bosses?: Boss[];
+  failed_bosses?: Boss[];
   trackers: Tracker[];
   encounters: Encounter[];
   feedback: EncounterFeedback[];

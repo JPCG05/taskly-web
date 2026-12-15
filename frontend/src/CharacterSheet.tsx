@@ -91,7 +91,6 @@ export function CharacterSheet({ game, online }: Props) {
           </ul>
         </div>
       )}
-
       <div className="sheet-part">
         <h3 className="quest-subhead">Rewards</h3>
         {panel !== "rewards" && (

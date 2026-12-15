@@ -270,6 +270,22 @@ MIGRATIONS = [
     ALTER TABLE encounters_new RENAME TO encounters;
     CREATE INDEX encounters_user_day ON encounters(user_id, day);
     """,
+    # 15: timed bosses store a deadline; an elapsed time limit fails the boss without changing its task.
+    # Rebuild because SQLite cannot add a value to the existing status CHECK constraint.
+    """
+    CREATE TABLE bosses_new (
+        id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        area_id TEXT NOT NULL REFERENCES areas(id), task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+        title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'defeated', 'retired', 'failed')),
+        steps INTEGER CHECK (steps IS NULL OR steps >= 0), started_on TEXT NOT NULL CHECK (date(started_on) IS started_on),
+        ended_at TEXT, deadline_at TEXT, CHECK ((status = 'active') = (ended_at IS NULL)));
+    INSERT INTO bosses_new (id, user_id, area_id, task_id, title, status, steps, started_on, ended_at, deadline_at)
+        SELECT id, user_id, area_id, task_id, title, status, steps, started_on, ended_at, NULL FROM bosses;
+    DROP TABLE bosses;
+    ALTER TABLE bosses_new RENAME TO bosses;
+    CREATE UNIQUE INDEX bosses_one_active ON bosses(user_id, area_id) WHERE status = 'active';
+    CREATE INDEX bosses_task_id ON bosses(task_id);
+    """,
 ]
 
 

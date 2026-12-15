@@ -466,6 +466,11 @@ def _settle_day(conn: sqlite3.Connection, day_id: int, *, planned_only: bool = F
                      (row["user_id"], area_id, key, xp, row["day"]))
 
 
+def _fail_expired_bosses(conn: sqlite3.Connection, user_id: int, now: str) -> None:
+    conn.execute("UPDATE bosses SET status = 'failed', ended_at = ? WHERE user_id = ? AND status = 'active' "
+                 "AND task_id IS NOT NULL AND deadline_at IS NOT NULL AND deadline_at <= ?", (now, user_id, now))
+
+
 def _defeat_boss(conn: sqlite3.Connection, task: dict) -> None:
     """Plain SQL in the finish transaction; never raises, never commits."""
     try:
@@ -474,8 +479,13 @@ def _defeat_boss(conn: sqlite3.Connection, task: dict) -> None:
             return
         checklist = task.get("checklist")
         steps = len(checklist) if isinstance(checklist, list) else 0
-        conn.execute("UPDATE bosses SET status = 'defeated', steps = ?, ended_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
-                     "WHERE id = ? AND status = 'active'", (steps, boss["id"]))
+        now = _stamp()
+        if boss["deadline_at"] is not None and boss["deadline_at"] <= now:
+            conn.execute("UPDATE bosses SET status = 'failed', steps = ?, ended_at = ? WHERE id = ? AND status = 'active'",
+                         (steps, now, boss["id"]))
+            return
+        conn.execute("UPDATE bosses SET status = 'defeated', steps = ?, ended_at = ? WHERE id = ? AND status = 'active'",
+                     (steps, now, boss["id"]))
         conn.execute("INSERT OR IGNORE INTO xp_ledger (user_id, area_id, source, source_key, xp, day) VALUES (?, ?, 'boss', ?, ?, ?)",
                      (boss["user_id"], boss["area_id"], boss["id"], game_rules.boss_xp(steps), _today_readonly(conn, boss["user_id"])))
     except (sqlite3.Error, KeyError, TypeError, ValueError):
@@ -696,7 +706,8 @@ def _day_row_in(conn: sqlite3.Connection, user_id: int, day: str):
 
 def settle(conn: sqlite3.Connection, user_id: int, today: str) -> None:
     """Takes quests whose task is gone off the open days (which may clear them), closes every day before
-    yesterday that is still open (what it left undecided lapses), judges the weeks of days closed in the last 4 weeks, expires earlier days' encounters and retires bosses whose task is gone."""
+    yesterday that is still open (what it left undecided lapses), judges the weeks of days closed in the last 4 weeks,
+    expires earlier days' encounters, fails overdue bosses and retires bosses whose task is gone."""
     _check_day(today)
     cutoff = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
     since = (date.fromisoformat(today) - timedelta(days=28)).isoformat()
@@ -727,8 +738,10 @@ def settle(conn: sqlite3.Connection, user_id: int, today: str) -> None:
                 _settle_tracker_week(conn, user_id, tracker, week, day=d, today=today)
         conn.execute("UPDATE encounters SET state = 'expired', updated_at = ? WHERE user_id = ? AND day < ? AND state IN ('offered', 'taken')",
                      (_stamp(), user_id, today))
+        now = _stamp()
         conn.execute("UPDATE bosses SET status = 'retired', ended_at = ? WHERE user_id = ? AND status = 'active' AND task_id IS NULL",
-                     (_stamp(), user_id))
+                     (now, user_id))
+        _fail_expired_bosses(conn, user_id, now)
 
 
 def waiting(conn: sqlite3.Connection, user_id: int, today: str) -> list[dict]:
@@ -760,7 +773,13 @@ def _unticked(raw) -> tuple[int, int]:
 
 def boss_view(conn: sqlite3.Connection, boss) -> dict:
     hp = max_hp = 0
-    if boss["status"] != "active":
+    if boss["status"] == "failed" and boss["task_id"]:
+        task = conn.execute("SELECT checklist FROM tasks WHERE id = ?", (boss["task_id"],)).fetchone()
+        if task is not None:
+            hp, max_hp = _unticked(task["checklist"])
+        else:
+            max_hp = hp = boss["steps"] or 0
+    elif boss["status"] != "active":
         max_hp = boss["steps"] or 0
         hp = 0 if boss["status"] == "defeated" else max_hp
     else:
@@ -770,12 +789,32 @@ def boss_view(conn: sqlite3.Connection, boss) -> dict:
         else:
             max_hp = hp = boss["steps"] or 0
     return {"id": boss["id"], "task_id": boss["task_id"], "title": boss["title"], "area_id": boss["area_id"], "status": boss["status"],
-            "hp": hp, "max_hp": max_hp, "started_on": boss["started_on"], "ended_at": boss["ended_at"]}
+            "hp": hp, "max_hp": max_hp, "started_on": boss["started_on"], "ended_at": boss["ended_at"],
+            "deadline_at": boss["deadline_at"]}
 
 
-def start_boss(conn: sqlite3.Connection, user_id: int, task: dict, area_id: str, today: str) -> dict:
+def _check_boss_time_limit(time_limit_hours: int | None) -> None:
+    if time_limit_hours is not None and (
+        isinstance(time_limit_hours, bool) or not isinstance(time_limit_hours, int) or not 1 <= time_limit_hours <= 8760
+    ):
+        raise GameError("time_limit_hours must be between 1 and 8760")
+
+
+def _boss_deadline(now: str, time_limit_hours: int | None) -> str | None:
+    if time_limit_hours is None:
+        return None
+    started = datetime.strptime(now, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return (started + timedelta(hours=time_limit_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def start_boss(conn: sqlite3.Connection, user_id: int, task: dict, area_id: str, today: str,
+               time_limit_hours: int | None = None) -> dict:
     """task is the task dict, found and authorised by the caller."""
     _check_day(today)
+    _check_boss_time_limit(time_limit_hours)
+    now = _stamp()
+    with conn:
+        _fail_expired_bosses(conn, user_id, now)
     if task.get("repeat"):
         raise GameError("A boss needs an end; a repeating task has none")
     if task.get("status") == "done":
@@ -785,18 +824,82 @@ def start_boss(conn: sqlite3.Connection, user_id: int, task: dict, area_id: str,
     area = find_area(conn, user_id, area_id)
     if conn.execute("SELECT 1 FROM bosses WHERE task_id = ? AND status = 'active'", (task["id"],)).fetchone():
         raise GameError(f"{task['title']!r} is already a boss")
+    if conn.execute("SELECT 1 FROM bosses WHERE task_id = ? AND status = 'failed'", (task["id"],)).fetchone():
+        raise GameError(f"{task['title']!r} is overdue; retake its boss instead")
     other = conn.execute("SELECT title FROM bosses WHERE user_id = ? AND area_id = ? AND status = 'active'",
                          (user_id, area["id"])).fetchone()
     if other is not None:
         raise GameError(f"{area['name']} already has an active boss: {other['title']!r}")
     boss_id = _new_id()
+    deadline = _boss_deadline(now, time_limit_hours)
     try:
         with conn:
-            conn.execute("INSERT INTO bosses (id, user_id, area_id, task_id, title, started_on) VALUES (?, ?, ?, ?, ?, ?)",
-                         (boss_id, user_id, area["id"], task["id"], task["title"], today))
+            conn.execute("INSERT INTO bosses (id, user_id, area_id, task_id, title, started_on, deadline_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                         (boss_id, user_id, area["id"], task["id"], task["title"], today, deadline))
     except sqlite3.IntegrityError:
         raise GameError(f"{area['name']} already has an active boss") from None
     return boss_view(conn, conn.execute("SELECT * FROM bosses WHERE id = ?", (boss_id,)).fetchone())
+
+
+def retake_boss(conn: sqlite3.Connection, user_id: int, task_id: str,
+                time_limit_hours: int | None = None) -> dict:
+    """Reactivate an overdue boss. The optional time limit starts at the moment of retake."""
+    _check_boss_time_limit(time_limit_hours)
+    now = _stamp()
+    with conn:
+        _fail_expired_bosses(conn, user_id, now)
+    try:
+        with conn:
+            boss = conn.execute("SELECT * FROM bosses WHERE user_id = ? AND task_id = ? AND status = 'failed' "
+                                "ORDER BY ended_at DESC LIMIT 1", (user_id, task_id)).fetchone()
+            if boss is None:
+                raise NotFound(f"No overdue boss for task {task_id!r}")
+            task = conn.execute("SELECT status, checklist, repeat FROM tasks WHERE id = ?", (task_id,)).fetchone()
+            if task is None:
+                raise NotFound(f"No task {task_id!r}")
+            if task["repeat"]:
+                raise GameError("A boss needs an end; a repeating task has none")
+            if task["checklist"] is None:
+                raise GameError("A boss needs a checklist: its steps are its health")
+            area = conn.execute("SELECT archived_at FROM areas WHERE id = ? AND user_id = ?",
+                                (boss["area_id"], user_id)).fetchone()
+            if area is None:
+                raise NotFound("No area for this boss")
+            if area["archived_at"] is not None:
+                raise GameError("Restore the area before retaking its boss")
+            if conn.execute("SELECT title FROM bosses WHERE user_id = ? AND area_id = ? AND status = 'active'",
+                            (user_id, boss["area_id"])).fetchone():
+                raise Conflict("This area already has an active boss")
+
+            if task["status"] == "done":
+                items = json.loads(task["checklist"])
+                items = [{**item, "done": False} for item in items]
+                conn.execute("UPDATE tasks SET status = 'new', done_by = NULL, checklist = ?, updated_at = ? WHERE id = ?",
+                             (json.dumps(items, separators=(",", ":")), now, task_id))
+            conn.execute("UPDATE bosses SET status = 'active', steps = NULL, started_on = ?, ended_at = NULL, "
+                         "deadline_at = ? WHERE id = ? AND status = 'failed'",
+                         (now[:10], _boss_deadline(now, time_limit_hours), boss["id"]))
+    except sqlite3.IntegrityError:
+        raise Conflict("This area already has an active boss") from None
+    return boss_view(conn, conn.execute("SELECT * FROM bosses WHERE id = ?", (boss["id"],)).fetchone())
+
+
+def modify_boss_timer(conn: sqlite3.Connection, user_id: int, task_id: str,
+                      time_limit_hours: int | None) -> dict:
+    """Set an active boss's remaining time from now, or clear its deadline."""
+    _check_boss_time_limit(time_limit_hours)
+    now = _stamp()
+    with conn:
+        _fail_expired_bosses(conn, user_id, now)
+    with conn:
+        boss = conn.execute("SELECT * FROM bosses WHERE user_id = ? AND task_id = ? AND status = 'active'",
+                            (user_id, task_id)).fetchone()
+        if boss is None:
+            raise NotFound(f"No active boss for task {task_id!r}")
+        conn.execute("UPDATE bosses SET deadline_at = ? WHERE id = ? AND status = 'active'",
+                     (_boss_deadline(now, time_limit_hours), boss["id"]))
+    return boss_view(conn, conn.execute("SELECT * FROM bosses WHERE id = ?", (boss["id"],)).fetchone())
 
 
 def retire_boss(conn: sqlite3.Connection, user_id: int, task_id: str) -> dict:
@@ -805,9 +908,11 @@ def retire_boss(conn: sqlite3.Connection, user_id: int, task_id: str) -> dict:
         raise NotFound(f"No active boss for task {task_id!r}")
     task = conn.execute("SELECT checklist FROM tasks WHERE id = ?", (task_id,)).fetchone()
     steps = _unticked(task["checklist"])[1] if task is not None else 0
+    now = _stamp()
+    status = "failed" if boss["deadline_at"] is not None and boss["deadline_at"] <= now else "retired"
     with conn:
-        conn.execute("UPDATE bosses SET status = 'retired', steps = ?, ended_at = ? WHERE id = ? AND status = 'active'",
-                     (steps, _stamp(), boss["id"]))
+        conn.execute("UPDATE bosses SET status = ?, steps = ?, ended_at = ? WHERE id = ? AND status = 'active'",
+                     (status, steps, now, boss["id"]))
     return boss_view(conn, conn.execute("SELECT * FROM bosses WHERE id = ?", (boss["id"],)).fetchone())
 
 
@@ -1012,6 +1117,9 @@ def state(conn: sqlite3.Connection, user_id: int, today: str) -> dict:
     bosses = _active_bosses(conn, user_id)
     trophies = [boss_view(conn, r) for r in conn.execute(
         "SELECT * FROM bosses WHERE user_id = ? AND status = 'defeated' ORDER BY ended_at DESC, id LIMIT 5", (user_id,))]
+    overdue_bosses = [boss_view(conn, r) for r in conn.execute(
+        "SELECT * FROM bosses WHERE user_id = ? AND status = 'failed' AND task_id IS NOT NULL "
+        "ORDER BY ended_at DESC, id", (user_id,))]
     encounters = [_encounter_dict(r) for r in conn.execute(
         "SELECT * FROM encounters WHERE user_id = ? AND day = ? ORDER BY created_at, id", (user_id, today))]
     feedback = [{"title": r["title"], "kind": r["kind"], "area_id": r["area_id"], "feedback": r["feedback"]}
@@ -1040,7 +1148,8 @@ def state(conn: sqlite3.Connection, user_id: int, today: str) -> dict:
             "compound": {"cleared_days": cleared_days, "value": game_rules.compound(cleared_days),
                          "label": game_rules.compound_label(cleared_days)},
             "streak": streak, "day": today_day, "waiting": waiting(conn, user_id, today), "bosses": bosses,
-            "trophies": trophies, "trackers": trackers, "encounters": encounters, "feedback": feedback,
+            "trophies": trophies, "overdue_bosses": overdue_bosses, "failed_bosses": overdue_bosses,
+            "trackers": trackers, "encounters": encounters, "feedback": feedback,
             "rewards": rewards, "recent_days": recent,
             "knight": _knight(conn, user_id, hero_level["level"], today_day, streak)}
 
