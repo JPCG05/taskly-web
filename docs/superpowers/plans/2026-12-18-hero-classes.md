@@ -192,7 +192,7 @@ for (let i = given.length - 1; i >= 0 && tied.length > 1; i--) {
 ### Task 3: The world takes a scene; the shared stage
 
 **Files:**
-- Create: `frontend/src/classScene.ts` (types only, no `three` import at run time), `frontend/src/knightScene.ts`, `frontend/src/stage.ts`
+- Create: `frontend/src/classScene.ts` (types only, no `three` import at run time), `frontend/src/knightCamp.ts`, `frontend/src/stage.ts`
 - Modify: `frontend/src/knightWorld.ts`, `frontend/src/KnightScene.tsx` and `frontend/src/card.ts` (pass the knight's scene)
 - Test: `frontend/src/scenes.test.ts`
 
@@ -235,7 +235,7 @@ test.each(SCENES)("%s: nothing is ever placed nowhere", (_, build) => {
 
 - [ ] **Step 2: Run it; it fails**
 
-- [ ] **Step 3: Implement the knight behind the interface.** Move what `knightWorld.ts` does with `buildCamp`, `buildKnight`, `gear` and `laidDown` into `knightScene.ts`, changing no numbers. `knightWorld.ts` keeps the renderer, camera, shadow timing, `BOOST`, the celebration's poses and `dispose`, and no longer imports the camp.
+- [ ] **Step 3: Implement the knight behind the interface.** Move what `knightWorld.ts` does with `buildCamp`, `buildKnight`, `gear` and `laidDown` into `knightCamp.ts`, changing no numbers. `knightWorld.ts` keeps the renderer, camera, shadow timing, `BOOST`, the celebration's poses and `dispose`, and no longer imports the camp.
 
 - [ ] **Step 4: Implement `stage.ts`** from the identical parts of any prototype, with the recipe's rules 2 to 4. What differs from the prototype:
   - No renderer, camera, observers or loop: the world has them. The stage's `animate(frame)` sets `state.pose` and `state.poseT = frame.since`, then runs every `anim`.
@@ -369,7 +369,7 @@ test.each(SCENES.filter(([cls]) => cls !== "knight"))("%s: what never moves is m
 ### Task 9: The test's screens, and changing class
 
 **Files:**
-- Create: `frontend/src/classFlow.ts`, `frontend/src/ClassFlow.tsx`
+- Create: `frontend/src/classFlow.ts`, `frontend/src/ClassFlowScreen.tsx`
 - Modify: `frontend/src/ListsPage.tsx`, `frontend/src/Header.tsx`, `frontend/src/style.css`
 - Test: `frontend/src/classFlow.test.ts`, `frontend/src/classFlowScreen.test.tsx`
 
@@ -388,7 +388,7 @@ export function begin(): Flow;                            // question 0, nothing
 export function answer(flow: Flow, main: HeroClass): Flow; // the next question, or pick with show = the winner
 export function back(flow: Flow): Flow;                   // keeps the answers given
 export function pick(show: HeroClass): Flow;              // the classes, with nothing given
-// ClassFlow.tsx
+// ClassFlowScreen.tsx (exports ClassFlow and FlowView)
 type Props = { mode: "test" | "switch"; game: Game; username: string; onDone: (cls: HeroClass | null) => void }; // null: left as it was
 export function FlowView(props): JSX.Element;             // draws one Flow: no state, no network, so tests can render it
 ```
