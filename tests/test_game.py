@@ -21,7 +21,7 @@ def test_a_new_profile_has_three_quests_and_no_zone(conn, uid):
 def test_a_fresh_profile_shows_every_setting_with_its_default(conn, uid):
     s = game.state(conn, uid, "2026-12-10")["settings"]
     assert s == {"nudges": "normal", "quiet_hours": None, "season": None, "rest_days": [], "encounters_per_day": 2,
-                 "debrief_at": "20:00", "rewards": []}
+                 "debrief_at": "20:00", "rewards": [], "hero_class": None}
     assert conn.execute("SELECT settings FROM game_profiles").fetchone()[0] == "{}"  # storage keeps only what was set
     game.update_profile(conn, uid, settings={"nudges": "off"})
     assert conn.execute("SELECT settings FROM game_profiles").fetchone()[0] == '{"nudges": "off"}'
@@ -866,10 +866,29 @@ def test_state_of_a_new_player(conn, uid):
     assert s["today"] == D and s["daily_quest_count"] == 3 and s["time_zone"] is None
     assert (s["hero"]["level"], s["hero"]["xp"], s["hero"]["need"], s["hero"]["roman"]) == (1, 0, 30, "I")
     assert s["compound"] == {"cleared_days": 0, "value": 1.0, "label": "×1.00"}
-    assert s["knight"] == {"armor": "leather", "props": [], "pose": "idle",
+    assert s["knight"] == {"class": "knight", "armor": "leather", "props": [], "pose": "idle",
                            "chapter": "On the road", "fire": "steady", "celebrate": None}
     assert s["day"]["quests"] == [] and s["areas"] == [] and s["trackers"] == [] and s["bosses"] == []
     assert s["streak"] == {"streak": 0, "best": 0, "shields": 0}
+
+
+def test_a_class_changes_the_words_and_nothing_else(conn, uid):
+    before = game.state(conn, uid, D)
+    assert before["settings"]["hero_class"] is None and before["knight"]["class"] == "knight"
+    game.update_profile(conn, uid, settings={"hero_class": "archer"})
+    after = game.state(conn, uid, D)
+    assert after["knight"]["class"] == "archer" and after["knight"]["chapter"] == "Wayfarer"
+    for key in ("hero", "streak", "areas", "compound", "day", "rewards"):
+        assert after[key] == before[key]
+    assert after["knight"]["armor"] == before["knight"]["armor"]
+
+
+def test_a_stored_class_this_server_doesnt_know_is_the_knight(conn, uid):
+    game.profile(conn, uid)
+    with conn:
+        conn.execute("UPDATE game_profiles SET settings = ? WHERE user_id = ?", ('{"hero_class": "bard", "nudges": "off"}', uid))
+    state = game.state(conn, uid, D)
+    assert state["knight"]["class"] == "knight" and state["settings"]["nudges"] == "off"
 
 
 def test_state_after_a_cleared_day(conn, uid):

@@ -9,6 +9,7 @@ import {
   dayAwards,
   dayVerdict,
   fireSize,
+  type HeroClass,
   isoWeek,
   levelFor,
   props,
@@ -70,6 +71,19 @@ test.each(cases.props)("props: $name", ({ in: level, out }) => {
 
 test.each(cases.chapter)("chapter: $name", ({ in: level, out }) => {
   expect(chapter(level)).toBe(out);
+});
+
+test.each(cases.class_chapter)("class chapter: $name", ({ in: { level, hero_class }, out }) => {
+  expect(chapter(level, hero_class as HeroClass)).toBe(out);
+});
+
+test.each(cases.class_props)("class props: $name", ({ in: { level, hero_class }, out }) => {
+  expect(props(level, hero_class as HeroClass)).toEqual(out);
+});
+
+test("a class the page doesn't know has the knight's words", () => {
+  expect(chapter(5, "bard" as HeroClass)).toBe("Made camp");
+  expect(props(5, "bard" as HeroClass)).toEqual(["tent"]);
 });
 
 test.each(cases.fire)("fire: $name", ({ in: i, out }) => {

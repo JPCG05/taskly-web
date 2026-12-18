@@ -11,32 +11,37 @@ TRACKER_WEEK_XP = 15
 ENCOUNTER_XP = 5
 ENCOUNTERS_PER_DAY_MAX = 2
 SHIELDS_MAX = 2
-# What the knight's camp gains every 5 levels, and the chapter that comes with it (frontend/src/campScene.ts draws them).
-PROPS = [
-    "tent",
-    "cooking pot",
-    "banner",
-    "treasure chest",
-    "horse",
-    "oath stone",
-    "war drum",
-    "forge",
-    "keep",
-    "dragon skull",
-]
-CHAPTERS = [
-    (50, "Dragonslayer"),
-    (45, "Castellan"),
-    (40, "Forgemaster"),
-    (35, "Gilded Captain"),
-    (30, "Oathkeeper"),
-    (25, "Outrider"),
-    (20, "Champion"),
-    (15, "Knight-errant"),
-    (10, "Squire"),
-    (5, "Made camp"),
-    (1, "On the road"),
-]
+HERO_CLASSES = ("knight", "mage", "archer", "druid", "necromancer")
+# What a class's camp gains every 5 levels (frontend/src/campScene.ts draws the knight's), and the chapter that
+# comes with it, from level 1 and then every 5 levels.
+PROPS = {
+    "knight": ["tent", "cooking pot", "banner", "treasure chest", "horse", "oath stone", "war drum", "forge", "keep",
+               "dragon skull"],
+    "mage": ["floating candles", "cauldron", "lectern", "crystal ball", "owl", "rune circle", "flying books",
+             "alchemy bench", "orrery", "dragon hatchling"],
+    "archer": ["leaf shelter", "kettle", "target", "lanterns", "fox", "moon gate", "harp", "bow rack", "tree hall",
+               "white stag"],
+    "druid": ["flower meadow", "cooking pot", "beehive", "glowing runes", "bear cub", "spring", "butterflies", "totem",
+              "floating stones", "waking tree"],
+    "necromancer": ["grave candles", "raven", "skeleton", "soul lanterns", "skeleton cat", "ghosts", "bone throne",
+                    "skeleton band", "rift", "bone dragon"],
+}
+_CHAPTER_NAMES = {
+    "knight": ["On the road", "Made camp", "Squire", "Knight-errant", "Champion", "Outrider", "Oathkeeper",
+               "Gilded Captain", "Forgemaster", "Castellan", "Dragonslayer"],
+    "mage": ["First Page", "Candlelighter", "Apprentice", "Scholar", "Adept", "Owlkeeper", "Runebinder", "Archmage",
+             "Alchemist", "Stargazer", "Dragonkeeper"],
+    "archer": ["Wayfarer", "Hidden Camp", "Scout", "Keen Eye", "Nightwatch", "Foxfriend", "Gatekeeper", "Silverleaf",
+               "Bowyer", "Treewarden", "Stagfriend"],
+    "druid": ["Seedling", "Bloomcaller", "Grovekeeper", "Beekeeper", "Stonewaker", "Bearfriend", "Springkeeper",
+              "Archdruid", "Wildshaper", "Sunkeeper", "Treewaker"],
+    "necromancer": ["Gravedigger", "Candlelit", "Acolyte", "Bonecaller", "Soulbinder", "Catfriend", "Ghostfriend",
+                    "Bone Lord", "Bandleader", "Riftopener", "Dragonraiser"],
+}
+CHAPTERS = {
+    hero_class: list(zip([50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 1], reversed(names)))
+    for hero_class, names in _CHAPTER_NAMES.items()
+}
 
 LEVEL_FIRST_COST = 30
 LEVEL_COST_STEP = 15
@@ -163,13 +168,14 @@ def armor_tier(level: int) -> str:
     return ARMOR_TIERS[-1][1]
 
 
-def props(level: int) -> list[str]:
-    """One camp prop per 5 levels, until the list is used up."""
-    return PROPS[:level // LEVELS_PER_PROP]
+def props(level: int, hero_class: str = "knight") -> list[str]:
+    """One camp prop per 5 levels, until the list is used up. A class this server doesn't know is the knight."""
+    return PROPS.get(hero_class, PROPS["knight"])[:level // LEVELS_PER_PROP]
 
 
-def chapter(level: int) -> str:
-    return next((name for from_level, name in CHAPTERS if level >= from_level), CHAPTERS[-1][1])
+def chapter(level: int, hero_class: str = "knight") -> str:
+    chapters = CHAPTERS.get(hero_class, CHAPTERS["knight"])
+    return next((name for from_level, name in chapters if level >= from_level), chapters[-1][1])
 
 
 def fire_size(level: int, streak: int, best: int, boss_today: bool) -> str:

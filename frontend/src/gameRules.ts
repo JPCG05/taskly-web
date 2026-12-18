@@ -7,32 +7,25 @@ export const TRACKER_WEEK_XP = 15;
 export const ENCOUNTER_XP = 5;
 export const ENCOUNTERS_PER_DAY_MAX = 2;
 export const SHIELDS_MAX = 2;
-// What the knight's camp gains every 5 levels, and the chapter that comes with it (campScene.ts draws them).
-export const PROPS = [
-  "tent",
-  "cooking pot",
-  "banner",
-  "treasure chest",
-  "horse",
-  "oath stone",
-  "war drum",
-  "forge",
-  "keep",
-  "dragon skull",
-];
-const CHAPTERS: [number, string][] = [
-  [50, "Dragonslayer"],
-  [45, "Castellan"],
-  [40, "Forgemaster"],
-  [35, "Gilded Captain"],
-  [30, "Oathkeeper"],
-  [25, "Outrider"],
-  [20, "Champion"],
-  [15, "Knight-errant"],
-  [10, "Squire"],
-  [5, "Made camp"],
-  [1, "On the road"],
-];
+export const HERO_CLASSES = ["knight", "mage", "archer", "druid", "necromancer"] as const;
+export type HeroClass = (typeof HERO_CLASSES)[number];
+// What a class's camp gains every 5 levels (campScene.ts draws the knight's), and the chapter that comes with it,
+// from level 1 and then every 5 levels.
+export const PROPS: Record<HeroClass, string[]> = {
+  knight: ["tent", "cooking pot", "banner", "treasure chest", "horse", "oath stone", "war drum", "forge", "keep", "dragon skull"],
+  mage: ["floating candles", "cauldron", "lectern", "crystal ball", "owl", "rune circle", "flying books", "alchemy bench", "orrery", "dragon hatchling"],
+  archer: ["leaf shelter", "kettle", "target", "lanterns", "fox", "moon gate", "harp", "bow rack", "tree hall", "white stag"],
+  druid: ["flower meadow", "cooking pot", "beehive", "glowing runes", "bear cub", "spring", "butterflies", "totem", "floating stones", "waking tree"],
+  necromancer: ["grave candles", "raven", "skeleton", "soul lanterns", "skeleton cat", "ghosts", "bone throne", "skeleton band", "rift", "bone dragon"],
+};
+const CHAPTER_NAMES: Record<HeroClass, string[]> = {
+  knight: ["On the road", "Made camp", "Squire", "Knight-errant", "Champion", "Outrider", "Oathkeeper", "Gilded Captain", "Forgemaster", "Castellan", "Dragonslayer"],
+  mage: ["First Page", "Candlelighter", "Apprentice", "Scholar", "Adept", "Owlkeeper", "Runebinder", "Archmage", "Alchemist", "Stargazer", "Dragonkeeper"],
+  archer: ["Wayfarer", "Hidden Camp", "Scout", "Keen Eye", "Nightwatch", "Foxfriend", "Gatekeeper", "Silverleaf", "Bowyer", "Treewarden", "Stagfriend"],
+  druid: ["Seedling", "Bloomcaller", "Grovekeeper", "Beekeeper", "Stonewaker", "Bearfriend", "Springkeeper", "Archdruid", "Wildshaper", "Sunkeeper", "Treewaker"],
+  necromancer: ["Gravedigger", "Candlelit", "Acolyte", "Bonecaller", "Soulbinder", "Catfriend", "Ghostfriend", "Bone Lord", "Bandleader", "Riftopener", "Dragonraiser"],
+};
+const CHAPTER_LEVELS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
 
 const LEVEL_FIRST_COST = 30;
 const LEVEL_COST_STEP = 15;
@@ -183,11 +176,13 @@ export function armorTier(level: number): string {
   return (ARMOR_TIERS.find(([from]) => level >= from) ?? ARMOR_TIERS[ARMOR_TIERS.length - 1])[1];
 }
 
-// One camp prop per 5 levels, until the list is used up.
-export const props = (level: number): string[] => PROPS.slice(0, Math.floor(level / LEVELS_PER_PROP));
+// One camp prop per 5 levels, until the list is used up. A class the page doesn't know is the knight.
+export const props = (level: number, cls: HeroClass = "knight"): string[] =>
+  (PROPS[cls] ?? PROPS.knight).slice(0, Math.floor(level / LEVELS_PER_PROP));
 
-export function chapter(level: number): string {
-  return (CHAPTERS.find(([from]) => level >= from) ?? CHAPTERS[CHAPTERS.length - 1])[1];
+export function chapter(level: number, cls: HeroClass = "knight"): string {
+  const names = CHAPTER_NAMES[cls] ?? CHAPTER_NAMES.knight;
+  return names[Math.max(0, CHAPTER_LEVELS.filter((from) => level >= from).length - 1)];
 }
 
 // The campfire: roaring on the day a boss fell; else embers after a broken streak; else roaring in a long

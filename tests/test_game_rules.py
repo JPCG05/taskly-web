@@ -83,6 +83,27 @@ def test_chapter(case):
     assert game_rules.chapter(case["in"]) == case["out"]
 
 
+@named("class_chapter")
+def test_class_chapter(case):
+    assert game_rules.chapter(**case["in"]) == case["out"]
+
+
+@named("class_props")
+def test_class_props(case):
+    assert game_rules.props(**case["in"]) == case["out"]
+
+
+def test_every_class_has_ten_props_and_eleven_chapters():
+    assert game_rules.HERO_CLASSES == ("knight", "mage", "archer", "druid", "necromancer")
+    for hero_class in game_rules.HERO_CLASSES:
+        assert len(game_rules.PROPS[hero_class]) == 10
+        assert len(game_rules.CHAPTERS[hero_class]) == 11
+
+
+def test_a_class_the_server_doesnt_know_has_the_knights_words():
+    assert game_rules.chapter(5, "bard") == "Made camp" and game_rules.props(5, "bard") == ["tent"]
+
+
 @named("fire")
 def test_fire(case):
     assert game_rules.fire_size(**case["in"]) == case["out"]

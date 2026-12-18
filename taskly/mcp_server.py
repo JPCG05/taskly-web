@@ -509,9 +509,9 @@ def build(settings: Settings) -> MCPServer:
     def get_game(today: Annotated[DueDate | None, Field(description=GAME_TODAY_HELP)] = None) -> dict:
         """The user's Quest today: hero level and XP, the streak, today's quests and their verdict, areas,
         trackers, active bosses, encounters and rewards. Call it first, then plan_day.
-        Apps that can show it draw a card beside this answer (plan_day's and close_day's too) with the knight,
-        the level, the verdict, the day's quests and the bosses: there don't list those again, say only what
-        helps. Where no card shows, like a terminal, list them."""
+        Apps that can show it draw a card beside this answer (plan_day's and close_day's too) with the hero
+        (a knight, or the class they chose), the level, the verdict, the day's quests and the bosses: there
+        don't list those again, say only what helps. Where no card shows, like a terminal, list them."""
         user = _user.get()
         with connection() as conn:
             return _game_call(lambda: game.state(conn, user["id"], game.today_for(conn, user["id"], today)))
@@ -741,6 +741,9 @@ def build(settings: Settings) -> MCPServer:
             "How many encounters a day, 0 to 2. Leave out to keep."))] = None,
         debrief_at: Annotated[DueTime | None, Field(description=(
             "HH:MM, 24-hour, when the day's debrief is due. Leave out to keep."))] = None,
+        hero_class: Annotated[Literal["knight", "mage", "archer", "druid", "necromancer"] | None, Field(description=(
+            "The hero's class: the character and the scene the user sees. Level and XP stay. "
+            "Leave out to keep."))] = None,
         rewards: Annotated[list[RewardItemSchema] | None, Field(max_length=50, description=(
             "Replaces ALL the rewards, each {level (2 or more), area?, text}. A reward with the same text and "
             "level as an old one keeps its claim. [] removes them all. Leave out to keep."))] = None,
@@ -755,7 +758,7 @@ def build(settings: Settings) -> MCPServer:
             def run():
                 patch = {key: value for key, value in (
                     ("nudges", nudges), ("rest_days", rest_days), ("encounters_per_day", encounters_per_day),
-                    ("debrief_at", debrief_at)) if value is not None}
+                    ("debrief_at", debrief_at), ("hero_class", hero_class)) if value is not None}
                 for key, value in (("quiet_hours", quiet_hours), ("season", season)):
                     if value is not None:
                         patch[key] = value.model_dump() if value != "" else None

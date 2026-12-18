@@ -61,6 +61,8 @@ class GameSettings(BaseModel):
     encounters_per_day: int = Field(2, ge=0, le=game_rules.ENCOUNTERS_PER_DAY_MAX)
     debrief_at: Clock = "20:00"
     rewards: list[Reward] = []
+    # The character and scene the user sees; None until they choose (the class test opens while it is None).
+    hero_class: Literal["knight", "mage", "archer", "druid", "necromancer"] | None = None
 
 
 def _check_day(day: str) -> str:
@@ -1151,7 +1153,7 @@ def state(conn: sqlite3.Connection, user_id: int, today: str) -> dict:
             "trophies": trophies, "overdue_bosses": overdue_bosses, "failed_bosses": overdue_bosses,
             "trackers": trackers, "encounters": encounters, "feedback": feedback,
             "rewards": rewards, "recent_days": recent,
-            "knight": _knight(conn, user_id, hero_level["level"], today_day, streak)}
+            "knight": _knight(conn, user_id, hero_level["level"], today_day, streak, settings["hero_class"])}
 
 
 def _streak(conn: sqlite3.Connection, user_id: int, settings: dict, today: str) -> dict:
@@ -1160,10 +1162,11 @@ def _streak(conn: sqlite3.Connection, user_id: int, settings: dict, today: str) 
     return game_rules.streak([{"day": r["day"], "cleared": r["cleared_at"] is not None} for r in rows], today, rest)
 
 
-def _knight(conn: sqlite3.Connection, user_id: int, level: int, day: dict, streak: dict) -> dict:
-    """The knight and his camp on `day`. celebrate is what he won that day with the XP it paid: the latest
-    boss, else the cleared day (a boss settles the day it was won with), unless a live tracker's week was
-    met that day after either: then that tracker, with its name. pose, for pages from before the camp,
+def _knight(conn: sqlite3.Connection, user_id: int, level: int, day: dict, streak: dict,
+            hero_class: str | None = None) -> dict:
+    """The hero (the knight until a class is chosen: class is never null) and the camp on `day`. celebrate is
+    what he won that day with the XP it paid: the latest boss, else the cleared day (a boss settles the day it
+    was won with), unless a live tracker's week was met that day after either: then that tracker, with its name. pose, for pages from before the camp,
     says "victory" for a boss or the day only (those pages read it as a boss fallen today). Its event is the
     page's (celebrations.ts), so a view can tell one win from the next."""
     boss = conn.execute("SELECT id, source_key, xp FROM xp_ledger WHERE user_id = ? AND source = 'boss' AND day = ? "
@@ -1182,9 +1185,10 @@ def _knight(conn: sqlite3.Connection, user_id: int, level: int, day: dict, strea
     hero_won = won is not None
     if tracker is not None and (won_at is None or tracker["id"] > won_at):
         won = {"kind": "tracker", "event": f"tracker:{tracker['source_key']}", "xp": tracker["xp"], "name": tracker["name"]}
-    return {"armor": game_rules.armor_tier(level), "props": game_rules.props(level),
+    hero_class = hero_class or "knight"
+    return {"class": hero_class, "armor": game_rules.armor_tier(level), "props": game_rules.props(level, hero_class),
             "pose": "victory" if hero_won else "rest" if day["closed"] else "idle",
-            "chapter": game_rules.chapter(level),
+            "chapter": game_rules.chapter(level, hero_class),
             "fire": game_rules.fire_size(level, streak["streak"], streak["best"], boss is not None),
             "celebrate": won}
 
@@ -1193,9 +1197,11 @@ def card(conn: sqlite3.Connection, user_id: int, day: dict, today: str) -> dict:
     """What the knight's card (mcp_app.py) draws besides a day just planned or closed, with state's keys."""
     xp = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM xp_ledger WHERE user_id = ?", (user_id,)).fetchone()[0]
     level = game_rules.level_for(xp)["level"]
+    settings = profile(conn, user_id)["settings"]
     return {"today": today, "hero": {"xp": xp, "level": level},
             "areas": [dict(r) for r in conn.execute("SELECT id, name, emoji FROM areas WHERE user_id = ?", (user_id,))],
-            "bosses": _active_bosses(conn, user_id), "knight": _knight(conn, user_id, level, day, _streak(conn, user_id, profile(conn, user_id)["settings"], today))}
+            "bosses": _active_bosses(conn, user_id),
+            "knight": _knight(conn, user_id, level, day, _streak(conn, user_id, settings, today), settings["hero_class"])}
 
 
 def _active_bosses(conn: sqlite3.Connection, user_id: int) -> list[dict]:

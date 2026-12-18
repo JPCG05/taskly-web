@@ -1387,5 +1387,573 @@
    },
    "out": "roaring"
   }
+ ],
+ "class_chapter": [
+  {
+   "name": "mage at 1",
+   "in": {
+    "level": 1,
+    "hero_class": "mage"
+   },
+   "out": "First Page"
+  },
+  {
+   "name": "mage at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "mage"
+   },
+   "out": "First Page"
+  },
+  {
+   "name": "mage at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "mage"
+   },
+   "out": "Candlelighter"
+  },
+  {
+   "name": "mage at 10",
+   "in": {
+    "level": 10,
+    "hero_class": "mage"
+   },
+   "out": "Apprentice"
+  },
+  {
+   "name": "mage at 15",
+   "in": {
+    "level": 15,
+    "hero_class": "mage"
+   },
+   "out": "Scholar"
+  },
+  {
+   "name": "mage at 20",
+   "in": {
+    "level": 20,
+    "hero_class": "mage"
+   },
+   "out": "Adept"
+  },
+  {
+   "name": "mage at 25",
+   "in": {
+    "level": 25,
+    "hero_class": "mage"
+   },
+   "out": "Owlkeeper"
+  },
+  {
+   "name": "mage at 30",
+   "in": {
+    "level": 30,
+    "hero_class": "mage"
+   },
+   "out": "Runebinder"
+  },
+  {
+   "name": "mage at 35",
+   "in": {
+    "level": 35,
+    "hero_class": "mage"
+   },
+   "out": "Archmage"
+  },
+  {
+   "name": "mage at 40",
+   "in": {
+    "level": 40,
+    "hero_class": "mage"
+   },
+   "out": "Alchemist"
+  },
+  {
+   "name": "mage at 45",
+   "in": {
+    "level": 45,
+    "hero_class": "mage"
+   },
+   "out": "Stargazer"
+  },
+  {
+   "name": "mage at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "mage"
+   },
+   "out": "Dragonkeeper"
+  },
+  {
+   "name": "mage at 99",
+   "in": {
+    "level": 99,
+    "hero_class": "mage"
+   },
+   "out": "Dragonkeeper"
+  },
+  {
+   "name": "archer at 1",
+   "in": {
+    "level": 1,
+    "hero_class": "archer"
+   },
+   "out": "Wayfarer"
+  },
+  {
+   "name": "archer at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "archer"
+   },
+   "out": "Wayfarer"
+  },
+  {
+   "name": "archer at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "archer"
+   },
+   "out": "Hidden Camp"
+  },
+  {
+   "name": "archer at 10",
+   "in": {
+    "level": 10,
+    "hero_class": "archer"
+   },
+   "out": "Scout"
+  },
+  {
+   "name": "archer at 15",
+   "in": {
+    "level": 15,
+    "hero_class": "archer"
+   },
+   "out": "Keen Eye"
+  },
+  {
+   "name": "archer at 20",
+   "in": {
+    "level": 20,
+    "hero_class": "archer"
+   },
+   "out": "Nightwatch"
+  },
+  {
+   "name": "archer at 25",
+   "in": {
+    "level": 25,
+    "hero_class": "archer"
+   },
+   "out": "Foxfriend"
+  },
+  {
+   "name": "archer at 30",
+   "in": {
+    "level": 30,
+    "hero_class": "archer"
+   },
+   "out": "Gatekeeper"
+  },
+  {
+   "name": "archer at 35",
+   "in": {
+    "level": 35,
+    "hero_class": "archer"
+   },
+   "out": "Silverleaf"
+  },
+  {
+   "name": "archer at 40",
+   "in": {
+    "level": 40,
+    "hero_class": "archer"
+   },
+   "out": "Bowyer"
+  },
+  {
+   "name": "archer at 45",
+   "in": {
+    "level": 45,
+    "hero_class": "archer"
+   },
+   "out": "Treewarden"
+  },
+  {
+   "name": "archer at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "archer"
+   },
+   "out": "Stagfriend"
+  },
+  {
+   "name": "archer at 99",
+   "in": {
+    "level": 99,
+    "hero_class": "archer"
+   },
+   "out": "Stagfriend"
+  },
+  {
+   "name": "druid at 1",
+   "in": {
+    "level": 1,
+    "hero_class": "druid"
+   },
+   "out": "Seedling"
+  },
+  {
+   "name": "druid at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "druid"
+   },
+   "out": "Seedling"
+  },
+  {
+   "name": "druid at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "druid"
+   },
+   "out": "Bloomcaller"
+  },
+  {
+   "name": "druid at 10",
+   "in": {
+    "level": 10,
+    "hero_class": "druid"
+   },
+   "out": "Grovekeeper"
+  },
+  {
+   "name": "druid at 15",
+   "in": {
+    "level": 15,
+    "hero_class": "druid"
+   },
+   "out": "Beekeeper"
+  },
+  {
+   "name": "druid at 20",
+   "in": {
+    "level": 20,
+    "hero_class": "druid"
+   },
+   "out": "Stonewaker"
+  },
+  {
+   "name": "druid at 25",
+   "in": {
+    "level": 25,
+    "hero_class": "druid"
+   },
+   "out": "Bearfriend"
+  },
+  {
+   "name": "druid at 30",
+   "in": {
+    "level": 30,
+    "hero_class": "druid"
+   },
+   "out": "Springkeeper"
+  },
+  {
+   "name": "druid at 35",
+   "in": {
+    "level": 35,
+    "hero_class": "druid"
+   },
+   "out": "Archdruid"
+  },
+  {
+   "name": "druid at 40",
+   "in": {
+    "level": 40,
+    "hero_class": "druid"
+   },
+   "out": "Wildshaper"
+  },
+  {
+   "name": "druid at 45",
+   "in": {
+    "level": 45,
+    "hero_class": "druid"
+   },
+   "out": "Sunkeeper"
+  },
+  {
+   "name": "druid at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "druid"
+   },
+   "out": "Treewaker"
+  },
+  {
+   "name": "druid at 99",
+   "in": {
+    "level": 99,
+    "hero_class": "druid"
+   },
+   "out": "Treewaker"
+  },
+  {
+   "name": "necromancer at 1",
+   "in": {
+    "level": 1,
+    "hero_class": "necromancer"
+   },
+   "out": "Gravedigger"
+  },
+  {
+   "name": "necromancer at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "necromancer"
+   },
+   "out": "Gravedigger"
+  },
+  {
+   "name": "necromancer at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "necromancer"
+   },
+   "out": "Candlelit"
+  },
+  {
+   "name": "necromancer at 10",
+   "in": {
+    "level": 10,
+    "hero_class": "necromancer"
+   },
+   "out": "Acolyte"
+  },
+  {
+   "name": "necromancer at 15",
+   "in": {
+    "level": 15,
+    "hero_class": "necromancer"
+   },
+   "out": "Bonecaller"
+  },
+  {
+   "name": "necromancer at 20",
+   "in": {
+    "level": 20,
+    "hero_class": "necromancer"
+   },
+   "out": "Soulbinder"
+  },
+  {
+   "name": "necromancer at 25",
+   "in": {
+    "level": 25,
+    "hero_class": "necromancer"
+   },
+   "out": "Catfriend"
+  },
+  {
+   "name": "necromancer at 30",
+   "in": {
+    "level": 30,
+    "hero_class": "necromancer"
+   },
+   "out": "Ghostfriend"
+  },
+  {
+   "name": "necromancer at 35",
+   "in": {
+    "level": 35,
+    "hero_class": "necromancer"
+   },
+   "out": "Bone Lord"
+  },
+  {
+   "name": "necromancer at 40",
+   "in": {
+    "level": 40,
+    "hero_class": "necromancer"
+   },
+   "out": "Bandleader"
+  },
+  {
+   "name": "necromancer at 45",
+   "in": {
+    "level": 45,
+    "hero_class": "necromancer"
+   },
+   "out": "Riftopener"
+  },
+  {
+   "name": "necromancer at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "necromancer"
+   },
+   "out": "Dragonraiser"
+  },
+  {
+   "name": "necromancer at 99",
+   "in": {
+    "level": 99,
+    "hero_class": "necromancer"
+   },
+   "out": "Dragonraiser"
+  }
+ ],
+ "class_props": [
+  {
+   "name": "mage at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "mage"
+   },
+   "out": []
+  },
+  {
+   "name": "mage at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "mage"
+   },
+   "out": [
+    "floating candles"
+   ]
+  },
+  {
+   "name": "mage at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "mage"
+   },
+   "out": [
+    "floating candles",
+    "cauldron",
+    "lectern",
+    "crystal ball",
+    "owl",
+    "rune circle",
+    "flying books",
+    "alchemy bench",
+    "orrery",
+    "dragon hatchling"
+   ]
+  },
+  {
+   "name": "archer at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "archer"
+   },
+   "out": []
+  },
+  {
+   "name": "archer at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "archer"
+   },
+   "out": [
+    "leaf shelter"
+   ]
+  },
+  {
+   "name": "archer at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "archer"
+   },
+   "out": [
+    "leaf shelter",
+    "kettle",
+    "target",
+    "lanterns",
+    "fox",
+    "moon gate",
+    "harp",
+    "bow rack",
+    "tree hall",
+    "white stag"
+   ]
+  },
+  {
+   "name": "druid at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "druid"
+   },
+   "out": []
+  },
+  {
+   "name": "druid at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "druid"
+   },
+   "out": [
+    "flower meadow"
+   ]
+  },
+  {
+   "name": "druid at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "druid"
+   },
+   "out": [
+    "flower meadow",
+    "cooking pot",
+    "beehive",
+    "glowing runes",
+    "bear cub",
+    "spring",
+    "butterflies",
+    "totem",
+    "floating stones",
+    "waking tree"
+   ]
+  },
+  {
+   "name": "necromancer at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "necromancer"
+   },
+   "out": []
+  },
+  {
+   "name": "necromancer at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "necromancer"
+   },
+   "out": [
+    "grave candles"
+   ]
+  },
+  {
+   "name": "necromancer at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "necromancer"
+   },
+   "out": [
+    "grave candles",
+    "raven",
+    "skeleton",
+    "soul lanterns",
+    "skeleton cat",
+    "ghosts",
+    "bone throne",
+    "skeleton band",
+    "rift",
+    "bone dragon"
+   ]
+  }
  ]
 }

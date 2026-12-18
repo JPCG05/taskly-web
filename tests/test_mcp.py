@@ -785,12 +785,18 @@ def test_planning_and_closing_a_day_answer_with_what_the_card_draws(client, toke
     card = planned["card"]
     assert card["today"] == DAY and card["hero"]["level"] == 1
     assert card["areas"] == [{"id": work["id"], "name": "Work", "emoji": "W"}] and card["bosses"] == []
-    assert card["knight"] == {"armor": "leather", "props": [], "pose": "idle",
+    assert card["knight"] == {"class": "knight", "armor": "leather", "props": [], "pose": "idle",
                               "chapter": "On the road", "fire": "steady", "celebrate": None}
     call(client, token, "complete_task", task_id=planned["quests"][0]["task_id"], today=DAY)
     closed = call(client, token, "close_day", today=DAY)
     assert closed["cleared"] and closed["card"]["knight"]["pose"] == "victory"
     assert closed["card"]["knight"]["celebrate"] == {"kind": "day", "event": f"day:{DAY}", "xp": 15}
+
+
+def test_an_agent_sets_the_class_and_null_leaves_it(client, token):
+    assert call(client, token, "update_game_settings", hero_class="mage")["settings"]["hero_class"] == "mage"
+    assert call(client, token, "update_game_settings", hero_class=None, nudges="off")["settings"]["hero_class"] == "mage"
+    assert call(client, token, "get_game", today=DAY)["knight"]["chapter"] == "First Page"
 
 
 def test_the_card_of_another_day_poses_for_that_day(client, token):

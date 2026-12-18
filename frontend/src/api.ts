@@ -1,4 +1,5 @@
 // Talks to the FastAPI backend. JSON in and out; errors become ApiError with the HTTP status.
+import type { HeroClass } from "./gameRules";
 
 // new → progress (in progress) → done. done is status === "done", kept for older pages and agents.
 export type Status = "new" | "progress" | "done";
@@ -34,6 +35,7 @@ export type GameSettings = {
   encounters_per_day: number;
   debrief_at: string; // "20:00"
   rewards: StoredReward[];
+  hero_class?: HeroClass | null; // null: hasn't chosen; missing: a copy from before classes
 };
 export type AreaPeriod = { quests_done: number; xp: number };
 export type GameArea = Level & {
@@ -89,7 +91,13 @@ export type Game = {
   feedback: EncounterFeedback[];
   rewards: GameReward[];
   recent_days: { day: string; verdict: "open" | "cleared" | "rested"; summary: string | null }[];
-  knight: { armor: "leather" | "chain" | "scale" | "plate" | "gilded"; props: string[]; pose: "idle" | "victory" | "rest" };
+  knight: {
+    class?: HeroClass; // "knight" until a class is chosen; missing in a copy from before classes
+    armor: "leather" | "chain" | "scale" | "plate" | "gilded";
+    props: string[];
+    pose: "idle" | "victory" | "rest";
+    chapter?: string;
+  };
 };
 
 export class ApiError extends Error {

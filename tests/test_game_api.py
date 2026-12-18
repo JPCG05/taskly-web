@@ -149,6 +149,13 @@ def test_settings_change_and_return_the_profile(client):
     assert client.patch("/api/game/settings", json={}).json()["daily_quest_count"] == 4
 
 
+def test_the_class_is_a_setting(client):
+    body = client.patch("/api/game/settings", json={"settings": {"hero_class": "druid"}}).json()
+    assert body["settings"]["hero_class"] == "druid"
+    assert client.patch("/api/game/settings", json={"settings": {"nudges": "off"}}).json()["settings"]["hero_class"] == "druid"
+    assert client.patch("/api/game/settings", json={"settings": {"hero_class": "bard"}}).status_code == 422
+
+
 @pytest.mark.parametrize("body", [
     {"time_zone": "Mars/Base"}, {"time_zone": 5}, {"daily_quest_count": 0}, {"daily_quest_count": 11},
     {"daily_quest_count": "x"}, {"settings": {"nudges": "loud"}}, {"settings": {"bogus": 1}}, {"settings": []},
