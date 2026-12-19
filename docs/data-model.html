@@ -181,7 +181,7 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <p class="lede">What the server keeps in its one SQLite file, how the tables point at each other, and what a phone keeps of it.</p>
   <dl class="facts">
     <div><dt>File</dt><dd><code>/data/taskly.db</code> (<code>~/taskly/data</code> on the VM)</dd></div>
-    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 14</code></dd></div>
+    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 16</code></dd></div>
     <div><dt>Journal</dt><dd><code>journal_mode = WAL</code></dd></div>
     <div><dt>Foreign keys</dt><dd><code>ON</code>, set on every connection</dd></div>
     <div><dt>Times</dt><dd><code>2026-09-28T12:00:00Z</code>: UTC text, set by SQLite</dd></div>
@@ -206,7 +206,9 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
         <button type="button" data-version="11" aria-pressed="false">11 · checklists</button>
         <button type="button" data-version="12" aria-pressed="false">12 · quests</button>
         <button type="button" data-version="13" aria-pressed="false">13 · planned days</button>
-        <button type="button" data-version="14" aria-pressed="true">14 · own side quests</button>
+        <button type="button" data-version="14" aria-pressed="false">14 · own side quests</button>
+        <button type="button" data-version="15" aria-pressed="false">15 · boss deadlines</button>
+        <button type="button" data-version="16" aria-pressed="true">16 · class XP</button>
       </div>
     </div>
     <p class="version-note" id="version-note"></p>

@@ -70,8 +70,17 @@ The card in Claude and Duet keeps its layout: its level is the current class's.
 
 ## Going back to an earlier version
 
-The new column is harmless to it, and it would add all the XP together again. But its reward model refuses a key it
-doesn't know, so it would show no rewards and lose them at the next change to them or any setting. Restore the deploy's backup when going back.
+The new column breaks nothing, but that version adds all the classes' XP into one level, counts every reward as the hero's,
+and its reward model refuses a key it doesn't know, so it shows no rewards once any has `hero_class` and deletes them at the
+next settings save. Restoring the deploy's backup would lose everything everyone did since. Instead, run this on the
+database BEFORE the old version runs, and the rewards stay:
+
+```sql
+UPDATE game_profiles SET settings = json_set(settings, '$.rewards', json((SELECT json_group_array(json(json_remove(value, '$.hero_class'))) FROM json_each(settings, '$.rewards')))) WHERE json_type(settings, '$.rewards') = 'array';
+```
+
+It takes `hero_class` off every stored reward and touches nothing else (a user with no rewards keeps the row as it was).
+XP earned while the old version runs becomes the knight's.
 
 ## Approaches
 
