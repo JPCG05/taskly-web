@@ -153,7 +153,7 @@ class SettingsPatch(BaseModel):
     daily_quest_count: Annotated[StrictInt, Field(ge=1, le=10)] | None = None
     settings: dict | None = None
     claim_reward: Annotated[str, Field(max_length=200)] | None = None
-    # All the rewards, replacing the list; one with the same text and level as before keeps its claim.
+    # All the rewards, replacing the list; one with the same text, level and area (or class) as before keeps its claim.
     rewards: Annotated[list[RewardBody], Field(max_length=50)] | None = None
     # The page's day, for a claim: it's stamped on the reward and the game is settled up to it. Without
     # it the server's (the user's zone, else UTC, a day ahead in the evening west of UTC) is used.
@@ -336,8 +336,8 @@ def patch_settings(body: SettingsPatch, user: CurrentUser, conn: Conn) -> dict:
             if settings and "rewards" in settings:
                 raise game.GameError("claim a reward in its own request, not with new rewards")
             listed = None if body.rewards is None else [r.model_dump() for r in body.rewards]
-            settings = {**(settings or {}), "rewards": game.rewards_after(conn, user["id"], listed, body.claim_reward,
-                                                                          body.today)}
+            settings = {**(settings or {}), "rewards": game.rewards_after(
+                conn, user["id"], listed, body.claim_reward, body.today, (settings or {}).get("hero_class"))}
         return game.update_profile(conn, user["id"], time_zone=body.time_zone,
                                    daily_quest_count=body.daily_quest_count, settings=settings)
     except (game.GameError, game.NotFound, game.Conflict) as error:

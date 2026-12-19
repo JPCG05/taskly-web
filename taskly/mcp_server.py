@@ -749,7 +749,8 @@ def build(settings: Settings) -> MCPServer:
             "Leave out to keep."))] = None,
         rewards: Annotated[list[RewardItemSchema] | None, Field(max_length=50, description=(
             "Replaces ALL the rewards, each {level (2 or more), area? or hero_class?, text}. A reward with the "
-            "same text and level as an old one keeps its claim. [] removes them all. Leave out to keep."))] = None,
+            "same text, level and area (or class) as an old one keeps its claim. [] removes them all. "
+            "Leave out to keep."))] = None,
         claim_reward: Annotated[str | None, Field(description=(
             "A reward's id or text: marks it claimed today. It must be unlocked."))] = None,
         today: Annotated[DueDate | None, Field(description=GAME_TODAY_HELP)] = None,
@@ -768,7 +769,7 @@ def build(settings: Settings) -> MCPServer:
                 if rewards is not None or claim_reward is not None:
                     patch["rewards"] = game.rewards_after(
                         conn, user["id"], None if rewards is None else [r.model_dump() for r in rewards], claim_reward,
-                        today)
+                        today, hero_class)
                 result = game.update_profile(conn, user["id"], time_zone=time_zone,
                                              daily_quest_count=daily_quest_count, settings=patch or None)
                 return result

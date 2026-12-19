@@ -1178,6 +1178,77 @@ def test_the_class_of_the_moment_is_the_knight_when_nothing_can_be_read(conn, ui
     assert game._class_readonly(conn, uid) == "knight"
 
 
+def _save_rewards(conn, uid, *rewards, claimed=(), **more):
+    """What a settings change leaves: rewards_after, stored; `claimed` are the positions to mark claimed."""
+    listed = game.rewards_after(conn, uid, list(rewards), None, **more)
+    for i in claimed:
+        listed[i]["claimed_on"] = "2026-12-01"
+    game.update_profile(conn, uid, settings={"rewards": listed})
+    return listed
+
+
+def test_a_reward_is_the_same_one_only_on_the_same_area(conn, uid):
+    game.set_area(conn, uid, "Work")
+    game.set_area(conn, uid, "Home")
+    work, home = {"level": 2, "text": "Cake", "area": "Work"}, {"level": 2, "text": "Cake", "area": "Home"}
+    first = _save_rewards(conn, uid, work, home, claimed=[0])
+    assert [r["claimed_on"] for r in first] == ["2026-12-01", None]
+    only_home = game.rewards_after(conn, uid, [home], None)  # removing Work's leaves Home's as it was
+    assert [(r["id"], r["claimed_on"]) for r in only_home] == [(first[1]["id"], None)]
+    swapped = game.rewards_after(conn, uid, [home, work], None)
+    assert [(r["id"], r["claimed_on"]) for r in swapped] == [(first[1]["id"], None), (first[0]["id"], "2026-12-01")]
+    alone = _save_rewards(conn, uid, work, claimed=[0])
+    moved = game.rewards_after(conn, uid, [home], None)  # another area: a new one, not Work's claim
+    assert moved[0]["id"] != alone[0]["id"] and moved[0]["claimed_on"] is None
+
+
+def test_an_areas_id_and_name_are_the_same_area_even_archived(conn, uid):
+    work = game.set_area(conn, uid, "Work")["id"]
+    home = game.set_area(conn, uid, "Home")["id"]
+    stored = _save_rewards(conn, uid, {"level": 2, "text": "Cake", "area": work}, {"level": 2, "text": "Cake", "area": home},
+                           claimed=[0])  # stored by id, sent by name or id
+    for ref in ("Home", "home", home):
+        assert game.rewards_after(conn, uid, [{"level": 2, "text": "Cake", "area": ref}], None)[0]["id"] == stored[1]["id"]
+    for ref in ("Work", "WORK", work):
+        assert game.rewards_after(conn, uid, [{"level": 2, "text": "Cake", "area": ref}], None)[0]["id"] == stored[0]["id"]
+    game.set_area(conn, uid, "Work", archived=True)
+    game.set_area(conn, uid, "Home", archived=True)
+    for i, ref in enumerate(("WORK", "home")):
+        by_name = game.rewards_after(conn, uid, [{"level": 2, "text": "Cake", "area": ref}], None)
+        assert by_name[0]["id"] == stored[i]["id"]
+    by_name = _save_rewards(conn, uid, {"level": 2, "text": "Cake", "area": "Gym"}, claimed=[0])  # no such area: text
+    assert game.rewards_after(conn, uid, [{"level": 2, "text": "Cake", "area": "gym"}], None)[0]["id"] == by_name[0]["id"]
+
+
+def test_the_rewards_that_name_a_class_are_matched_before_the_ones_that_dont(conn, uid):
+    stored = _save_rewards(conn, uid, {"level": 2, "text": "Cake", "hero_class": "knight"}, claimed=[0])
+    _be(conn, uid, "druid")
+    sent = game.rewards_after(conn, uid, [{"level": 2, "text": "Cake"}, {"level": 2, "text": "Cake", "hero_class": "knight"}], None)
+    assert [(r["hero_class"], r["claimed_on"]) for r in sent] == [("druid", None), ("knight", "2026-12-01")]
+    assert sent[1]["id"] == stored[0]["id"] and sent[0]["id"] != stored[0]["id"]
+
+
+def test_a_new_reward_in_the_call_that_changes_the_class_gets_the_new_class(conn, uid):
+    _save_rewards(conn, uid, {"level": 2, "text": "Old", "hero_class": "mage"})
+    sent = game.rewards_after(conn, uid, [{"level": 2, "text": "Old"}, {"level": 2, "text": "New"}], None, hero_class="druid")
+    assert [r["hero_class"] for r in sent] == ["mage", "druid"]
+    sent = game.rewards_after(conn, uid, [{"level": 2, "text": "New"}], None, hero_class="bard")  # not a class: ignored here, and the settings check refuses it
+    assert sent[0]["hero_class"] == "knight"
+
+
+def test_claiming_by_text_again_takes_the_one_that_can_be_claimed(conn, uid):
+    conn.execute("INSERT INTO xp_ledger (user_id, source, source_key, xp, day, hero_class) VALUES (?, 'day', 'x', 30, ?, 'knight')", (uid, D))
+    conn.commit()
+    stored = _save_rewards(conn, uid, {"level": 2, "text": "Cake", "hero_class": "druid"},
+                           {"level": 2, "text": "Cake", "hero_class": "knight"})
+    claimed = game.rewards_after(conn, uid, None, "cake", D)  # the knight's: the druid's is locked
+    assert [r["claimed_on"] for r in claimed] == [None, D]
+    game.update_profile(conn, uid, settings={"rewards": claimed})
+    again = game.rewards_after(conn, uid, None, "cake", D)  # claimed already: still not "not unlocked"
+    assert [r["claimed_on"] for r in again] == [None, D]
+    assert stored[0]["id"] == again[0]["id"]
+
+
 def test_a_reward_unlocks_at_its_own_classs_level(conn, uid):
     game.update_profile(conn, uid, settings={"rewards": [
         {"id": "old", "level": 2, "text": "A coffee"},

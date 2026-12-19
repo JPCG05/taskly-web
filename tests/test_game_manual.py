@@ -372,18 +372,17 @@ def be(client, hero_class):
 
 
 def test_rewards_are_replaced_and_keep_their_claims(client, settings):
-    save = lambda *rewards: save_rewards(client, *rewards)
     game_on, trip = {"level": 2, "text": "New game"}, {"level": 5, "text": "Trip", "area": "Work"}
-    saved = save(game_on, trip).json()["settings"]["rewards"]
+    saved = save_rewards(client, game_on, trip).json()["settings"]["rewards"]
     assert [(r["text"], r["level"], r["area"], r["claimed_on"]) for r in saved] == [("New game", 2, None, None), ("Trip", 5, "Work", None)]
     with closing(db.connect(settings.db_path)) as conn, conn:
         conn.execute("INSERT INTO xp_ledger (user_id, source, source_key, xp, day) VALUES (1, 'day', 'x', 1000, ?)", (DAY,))
     assert client.patch("/api/game/settings", json={"claim_reward": saved[0]["id"], "today": DAY}).status_code == 200
-    after = save(game_on).json()["settings"]["rewards"]
+    after = save_rewards(client, game_on).json()["settings"]["rewards"]
     assert [(r["id"], r["claimed_on"]) for r in after] == [(saved[0]["id"], DAY)]
     for bad in ({"level": 1, "text": "x"}, {"level": 2, "text": ""}, {"level": 2}):
-        assert save(bad).status_code == 422
-    assert save().json()["settings"]["rewards"] == []
+        assert save_rewards(client, bad).status_code == 422
+    assert save_rewards(client).json()["settings"]["rewards"] == []
 
 
 def test_rewards_sent_without_a_class_keep_theirs_and_a_new_one_gets_the_current(client, settings):
@@ -409,6 +408,18 @@ def test_two_classes_can_have_the_same_reward_and_each_keeps_its_claim(client, s
     for sent in (cakes, cakes[::-1], [{"level": 2, "text": "Cake"}] * 2):  # the last as an old page sends them
         save_rewards(client, *sent)
         assert {r["hero_class"]: r["claimed_on"] for r in state(client)["rewards"]} == {"knight": None, "druid": DAY}
+
+
+def test_a_new_reward_sent_with_a_class_change_gets_the_new_class(client):
+    be(client, "mage")
+    changed = client.patch("/api/game/settings", json={"settings": {"hero_class": "druid"},
+                                                       "rewards": [{"level": 2, "text": "Cake"}]})
+    assert changed.status_code == 200 and [r["hero_class"] for r in state(client)["rewards"]] == ["druid"]
+    refused = client.patch("/api/game/settings", json={"settings": {"hero_class": "bard"},
+                                                       "rewards": [{"level": 2, "text": "Tea"}]})
+    assert refused.status_code == 422
+    after = state(client)
+    assert after["settings"]["hero_class"] == "druid" and [r["text"] for r in after["rewards"]] == ["Cake"]
 
 
 def test_a_rewards_class_must_be_one_of_the_five(client):

@@ -743,6 +743,12 @@ def test_an_agents_reward_belongs_to_a_class(client, token):
     assert [r["hero_class"] for r in call(client, token, "get_game", today=DAY)["rewards"]] == ["druid", "mage"]
 
 
+def test_a_reward_made_with_a_class_change_gets_the_new_class(client, token):
+    call(client, token, "update_game_settings", hero_class="mage")
+    call(client, token, "update_game_settings", hero_class="archer", rewards=[{"level": 2, "text": "Cake"}])
+    assert [r["hero_class"] for r in call(client, token, "get_game", today=DAY)["rewards"]] == ["archer"]
+
+
 def test_a_claim_takes_the_users_today(client, token, conn):
     schema = {t["name"]: t for t in rpc(client, token, "tools/list")["tools"]}["update_game_settings"]["inputSchema"]
     assert schema["properties"]["today"]["description"].startswith("The user's date today")
