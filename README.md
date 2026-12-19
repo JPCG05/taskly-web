@@ -87,7 +87,7 @@ each test gets its own database, so your local data is untouched) and
 | `POST /api/encounters` | `{"title", "day"}`, optionally `"url"`, `"kind"`, `"minutes"` (1 to 30, else 20), `"why"`, `"area_id"` | 201 and your own side quest. Its link is optional, but must be `http(s)`; the daily limit (`encounters_per_day`, at most 2) counts these too: 422 over it |
 | `POST /api/trackers/{id}/logs` | `{"id": "<uuid>", "amount": 2, "day": "2026-12-10"}` | 201 and `{"created": true, "day_total", "week_total", "xp"}` (`xp` is 15 when the log meets the tracker's week, else 0). The `id` is made by the page, so the same `id` again on the same tracker logs nothing twice: 200 and `"created": false`; on another tracker: 409. `amount` is a whole number from -100000 to 100000, not 0 (a negative one corrects; totals never go below 0). Not your tracker, or none: 404. Anything else wrong: 422. An archived tracker still takes logs. The page queues it offline: from its first deploy it only gains optional fields |
 | `PATCH /api/encounters/{id}` | Any of `{"state", "feedback"}` | The encounter `{"id", "day", "area_id", "title", "url", "kind", "minutes", "why", "state", "feedback", "xp"}`. `state` is `"taken"`, `"done"` or `"skipped"`: done earns 5 XP once (`xp` is 5 that time, else 0), and a skipped or expired one can still be done; a move back (done to taken) is 422. `feedback` is `1` (up) or `-1` (down); `null` clears it; left out, each stays. Not your encounter, or none: 404. The page queues it offline: from its first deploy it only gains optional fields |
-| `PATCH /api/game/settings` | Any of `{"time_zone", "daily_quest_count", "settings", "rewards", "claim_reward", "today"}` | `{"time_zone", "daily_quest_count", "settings"}`, with every setting's default filled in. `time_zone` is an IANA zone; `daily_quest_count` 1 to 10; `settings` is merged into the stored ones (`nudges`, `quiet_hours`, `season`, `rest_days`, `encounters_per_day`, `debrief_at`, `rewards`). `rewards`, `[{"level", "text", "area"}]`, replaces them all, and one with the same text and level as before keeps its claim. `claim_reward` (a reward's id or text) marks an unlocked reward claimed on `today`, the device's date (left out: the game's today), not in the same request as new `rewards`. Anything the rules refuse (an unknown setting, a locked reward, a `today` more than a day ahead): 422, and nothing changes |
+| `PATCH /api/game/settings` | Any of `{"time_zone", "daily_quest_count", "settings", "rewards", "claim_reward", "today"}` | `{"time_zone", "daily_quest_count", "settings"}`, with every setting's default filled in. `time_zone` is an IANA zone; `daily_quest_count` 1 to 10; `settings` is merged into the stored ones (`nudges`, `quiet_hours`, `season`, `rest_days`, `encounters_per_day`, `debrief_at`, `rewards`, `hero_class`: `knight`, `mage`, `archer`, `druid`, `necromancer` or `null` while none is chosen). `rewards`, `[{"level", "text", "area"}]`, replaces them all, and one with the same text and level as before keeps its claim. `claim_reward` (a reward's id or text) marks an unlocked reward claimed on `today`, the device's date (left out: the game's today), not in the same request as new `rewards`. Anything the rules refuse (an unknown setting, a locked reward, a `today` more than a day ahead): 422, and nothing changes |
 
 Every `/api` endpoint except login needs the session cookie (401 otherwise).
 Writes from another site (an `Origin` header that isn't this site) get 403.
@@ -319,14 +319,14 @@ The Quest tools (they join the lists' tools above; the same sign-in, and they wo
 | `start_boss` | Makes a task with a checklist an area's boss (one active per area; `steps` gives a checklist to a task that has none); optional `time_limit_hours` (1–8760 whole hours) makes the boss overdue on expiry without closing its task; `retire: true` retires it instead |
 | `set_area` | Makes or changes an area (`emoji`, `tone`, `new_name`, `archived`) |
 | `set_tracker` | Makes or changes a tracker (`unit`, `direction` `at_least` or `at_most`, `target`, `period` `day` or `week`, `week_days`, `area`, `archived`) |
-| `update_game_settings` | Changes the time zone, quests a day, nudges, quiet hours, season, rest days, encounters a day, debrief time and rewards, or claims an unlocked reward (dated `today`). Claude calls it only after you approved |
+| `update_game_settings` | Changes the time zone, quests a day, nudges, quiet hours, season, rest days, encounters a day, debrief time, class (`hero_class`) and rewards, or claims an unlocked reward (dated `today`). Claude calls it only after you approved |
 
 "Today" is the day in your game time zone (`update_game_settings`); `get_game`, `plan_day`, `close_day`, `log_tracker`, `offer_encounters`, `start_boss` and `update_game_settings` also take
 `today`, your date, as the task tools do (one more than a day ahead of UTC's date is refused, so a wrong clock or year can't close your real days); `plan_day` and `close_day` also take `day`. The tables are `game_profiles`, `areas`, `days`,
 `day_quests`, `bosses`, `trackers`, `tracker_logs`, `encounters` and `xp_ledger` (schema 12; schema 13 adds `days.planned_at`, 14 lets an encounter of your own have no link, and 15 adds optional boss deadlines and a retakable overdue status).
 
 In an app that shows MCP Apps (Claude, and Duet on a phone), `get_game`, `plan_day` and `close_day`
-come with a card: the knight at his campfire, the level and the day's verdict, the day's quests and
+come with a card: your hero at their fire (a knight, or the class you chose), the level and the day's verdict, the day's quests and
 the bosses' health. Where the app lets a card call Taskly, tapping a quest's circle finishes its task
 (there is no undo on the card; reopen it in Taskly). Otherwise it is a picture of that moment: ask again
 after finishing something.
@@ -334,7 +334,7 @@ after finishing something.
 ### The Quest tab
 
 The page's fifth tab shows the same game without a chat. It needs no list, so it works before you
-have made one. It shows the knight, today's quests (tick one and the task is finished, as
+have made one. It shows your hero, today's quests (tick one and the task is finished, as
 anywhere) with the day's verdict in words (cleared, in progress or rested, never a count of
 what's left), your bosses with their health (a boss's unticked checklist steps; ticking a step is
 a hit), the time left on a timed boss (which you can change or remove), and a way to retake an overdue boss with optional new time, your trackers with a +1 button, or a field for the amount (and a 5-second Undo), today's side
@@ -369,8 +369,37 @@ copy, so the tab opens offline. XP and levels are the server's: they update at t
 The first time the page is online
 with no game time zone set, it sends the device's.
 
-The knight sits by a fire at his night camp, drawn with three.js from simple shapes (no model
-files, nothing fetched). The camp grows every 5 levels, and what came before stays:
+### Classes
+
+Your hero is a knight until you choose another class: knight, mage, archer, druid or necromancer.
+A class is the character, the scene it sits in and the names and props that come with each chapter.
+Level, XP, streak, areas and everything else stay the same whatever the class.
+
+| Class | Scene |
+|---|---|
+| Knight | At camp, on the road |
+| Mage | In the old library |
+| Archer | In the elven wood |
+| Druid | In the stone circle |
+| Necromancer | In the ruined chapel |
+
+**The test.** When you open Taskly with no class chosen, the page offers a short test: six
+questions, one tap each, with Back. It suggests a class ("You sound like an archer") with what it earns,
+and the other four are one tap away. Someone who has played can also stay a knight, and someone new can
+pick a class without the test. Either way the test doesn't come back. It opens only as the page
+opens (never while you are typing or searching) and needs a connection. Nothing changes until you
+press a class's button; then the Quest tab shows the new hero, who celebrates once ("You're an archer").
+
+**Change class** in the menu (☰) opens the classes, starting from your current one, whenever you like,
+online. There is no retake; you keep your level and XP. Claude can set the class too
+(`update_game_settings`, after you approve). The class shows on the character sheet and on the card in
+Claude and Duet.
+
+### The camp
+
+The hero sits by a fire at night, drawn with three.js from simple shapes (no model
+files, nothing fetched). The scene grows every 5 levels, and what came before stays. Each class has its
+own chapter names and props (the lists are in `taskly/game_rules.py`); the knight's camp:
 
 | Level | Chapter | New |
 |---|---|---|
@@ -387,10 +416,11 @@ files, nothing fetched). The camp grows every 5 levels, and what came before sta
 | 50 | Dragonslayer | The dragon's skull |
 
 The fire burns low after a broken streak and roars in a streak of 7 days or more, from level 20 on,
-and on a day a boss fell. When the day's last quest is done he pumps his fist; when a boss falls he
-stands and raises his sword. Each plays once (this device remembers which it has shown), with the XP
-it paid. three.js loads only when you open the tab. With reduced motion set in your system the scene
-is one still frame, and if WebGL isn't available a plain drawing takes its place.
+and on a day a boss fell. When the day's last quest is done the hero cheers; when a boss falls they
+stand up for a longer celebration (the knight pumps his fist, then raises his sword). Each plays once
+(this device remembers which it has shown), with the XP it paid. three.js loads only when you open the
+tab, with just the scene of your class. With reduced motion set in your system the scene is one still
+frame, and if WebGL isn't available a plain picture takes its place.
 
 ## Layout
 
@@ -413,8 +443,8 @@ taskly/
   tasks.py      tasks: the queries
   repeats.py    repeating tasks: the rules (a part of RRULE) and the next one's due date
   checklist.py  checklists: how ticking a step moves the task (the same cases as the page's checklist.ts)
-  game_rules.py the Quest's rules, pure: levels, XP amounts, streaks, tracker weeks (cases in frontend/src/game.cases.json, shared with the page's gameRules.ts)
-  mcp_app.py, knight_card.html   the knight's card in Claude and Duet, and its page
+  game_rules.py the Quest's rules, pure: levels, XP amounts, streaks, tracker weeks, each class's chapters and props (cases in frontend/src/game.cases.json, shared with the page's gameRules.ts)
+  mcp_app.py, knight_card.html   the hero's card in Claude and Duet (the file keeps its old name), and its page
   game.py       the Quest: profiles, areas, trackers, days and quests, bosses, encounters, XP, and the whole game's state
   snapshot.py   what a user can see (GET /api/sync)
   admin.py      python -m taskly.admin: create and manage accounts
@@ -443,11 +473,14 @@ frontend/
     questEdit.ts, QuestFields.tsx, useGameCall.ts   what the forms work out, the fields they share, and their calls to the server
     questMarks.ts, QuestChip.tsx   which tasks are today's quests or bosses, and their tags and button on Today, the List and the Board
     gameView.ts, gameRules.ts, game.cases.json   the Quest on the device: the game with the unsent changes applied, and the rules worked out as the server does (the cases are the server's test cases too)
-    KnightScene.tsx, celebrations.ts   the knight's camp: the component (lazy load, reduced motion, SVG fallback) and what he celebrates
-    knightWorld.ts, campScene.ts, campKnight.ts, campKit.ts   its three.js scene (the only importers of three)
+    KnightScene.tsx, celebrations.ts   the hero's scene, for any class: the component (lazy load, reduced motion, picture fallback) and what is celebrated
+    heroClasses.ts, classTest.ts, classFlow.ts, ClassFlowScreen.tsx   the classes (words, pictures), the test's questions and scoring, when the test opens and its steps, and its screens (also "Change class")
+    knightWorld.ts, classScene.ts, scenes.ts   the three.js renderer, camera and loop; what a class's scene gives it; which scene file each class loads
+    knightCamp.ts, campScene.ts, campKnight.ts, campKit.ts   the knight's three.js scene and the kit it is made with
+    stage.ts, mageScene.ts, archerScene.ts, druidScene.ts, necromancerScene.ts   the four other classes' scenes and what they share (with the files above, the only importers of three)
     pickList.ts, screen.ts   which list and which screen are open
     messages.ts   the text shown for API errors
-  public/       the icon (icon.svg) and the PNGs made from it (`npm --prefix frontend run icons`)
+  public/       the icon (icon.svg) and the PNGs made from it (`npm --prefix frontend run icons`), and classes/, a picture of each class at level 1
   vite.config.ts   Vite and the PWA plugin (manifest and service worker)
 tests/
 scripts/deploy.ps1
