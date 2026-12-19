@@ -1,11 +1,12 @@
-import type { Object3D, Points } from "three";
+import type { Object3D, Points, Sprite } from "three";
 import { beforeAll, expect, test, vi } from "vitest";
 import type { BuildScene } from "./classScene";
 import type { HeroClass } from "./gameRules";
 import { buildKnightScene } from "./knightCamp";
+import { buildMageScene } from "./mageScene";
 
 // Every class's scene, built without a browser. A new one goes in this list.
-const SCENES: [HeroClass, BuildScene][] = [["knight", buildKnightScene]];
+const SCENES: [HeroClass, BuildScene][] = [["knight", buildKnightScene], ["mage", buildMageScene]];
 
 beforeAll(() => {
   // glowTexture draws on a canvas, and does without where there is no 2D context.
@@ -62,4 +63,14 @@ test.each(SCENES)("%s: nothing is ever placed nowhere", (_, build) => {
       expect(nowhere(built.scene), `${pose}, frame ${i}`).toEqual([]);
     }
   }
+});
+
+test.each(SCENES.filter(([cls]) => cls !== "knight"))("%s: what never moves is merged", (_, build) => {
+  const built = build();
+  built.setLevel(50);
+  let drawn = 0;
+  built.scene.traverseVisible((o) => {
+    if ("geometry" in o || (o as Sprite).isSprite) drawn++;
+  });
+  expect(drawn).toBeLessThanOrEqual(260); // 164 to 246 in the prototypes; 413 to 1,063 before merging
 });

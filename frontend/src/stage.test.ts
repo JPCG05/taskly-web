@@ -112,6 +112,16 @@ test("the fire burns as in the prototypes: r149's light, the streak's size, the 
   expect(light.intensity).toBeCloseTo(4 * LIGHT * flicker * (0.65 + 1.75 * 0.35) * 1.25, 10);
 });
 
+test("the fire's shadows begin as close behind things as in r149, at a wall 5 away", () => {
+  const stage = createStage();
+  stage.makeFire(FIRE);
+  const { distance, shadow } = stage.scene.children.find((o) => (o as PointLight).isPointLight) as PointLight;
+  const near = 0.5, range = distance - near; // three's shadow camera for a point light reaches as far as the light
+  const r149 = 0.004 * range; // the bias was a share of the range, the same at every distance
+  const now = (-shadow.bias * 5 ** 2 * range) / (near * distance); // now it is one of perspective depth, and grows with the square
+  expect(now).toBeCloseTo(r149, 2);
+});
+
 test("small and far things throw no shadow, and many() keeps its own colours and places", () => {
   const stage = createStage();
   const { scene, mat, box, many, anim } = stage;
