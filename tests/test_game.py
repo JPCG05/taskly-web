@@ -872,7 +872,7 @@ def test_state_of_a_new_player(conn, uid):
     assert s["streak"] == {"streak": 0, "best": 0, "shields": 0}
 
 
-def test_a_class_changes_the_words_and_nothing_else(conn, uid):
+def test_a_new_class_starts_at_level_1_and_the_rest_stays(conn, uid):
     before = game.state(conn, uid, D)
     assert before["settings"]["hero_class"] is None and before["knight"]["class"] == "knight"
     game.update_profile(conn, uid, settings={"hero_class": "archer"})
@@ -1070,3 +1070,94 @@ def test_days_outside_1900_to_2999_are_refused(conn, uid, day):
     with pytest.raises(game.GameError):
         game.today_for(conn, uid, day)
     assert game._check_day("1900-01-01") == "1900-01-01" and game._check_day("2999-12-31") == "2999-12-31"
+
+
+# ---- each class has its own XP ----
+
+def _be(conn, uid, hero_class):
+    game.update_profile(conn, uid, settings={"hero_class": hero_class})
+
+
+def _earned(conn, source):
+    return [r["hero_class"] for r in conn.execute("SELECT hero_class FROM xp_ledger WHERE source = ? ORDER BY id", (source,))]
+
+
+def _class_xp(state):
+    return {c["class"]: c["xp"] for c in state["classes"]}
+
+
+def test_each_class_has_its_own_level(conn, uid):
+    conn.execute("INSERT INTO xp_ledger (user_id, source, source_key, xp, day) VALUES (?, 'day', 'x', 95, ?)", (uid, D))
+    conn.commit()
+    assert (game.state(conn, uid, D)["hero"]["level"], game.state(conn, uid, D)["hero"]["xp"]) == (3, 95)
+    _be(conn, uid, "druid")
+    s = game.state(conn, uid, D)
+    assert (s["hero"]["level"], s["hero"]["xp"], s["hero"]["roman"]) == (1, 0, "I")
+    assert s["knight"]["class"] == "druid" and s["knight"]["props"] == []
+    assert [c["class"] for c in s["classes"]] == ["knight", "mage", "archer", "druid", "necromancer"]
+    assert s["classes"][0] == {"class": "knight", "xp": 95, "level": 3, "into": 20, "need": 60, "roman": "III"}
+    assert game.card(conn, uid, game.day_of(conn, uid, D), D)["hero"] == {"xp": 0, "level": 1}
+    _be(conn, uid, "knight")
+    assert game.state(conn, uid, D)["hero"]["xp"] == 95
+
+
+def test_a_cleared_day_pays_the_class_of_the_moment_and_once(conn, uid):
+    game.set_area(conn, uid, "Work")
+    area = game.find_area(conn, uid, "Work")["id"]
+    _be(conn, uid, "druid")
+    game.plan(conn, uid, D, [{"task_id": _task(conn, uid, "a", True), "area_id": area}], [])
+    assert _class_xp(game.state(conn, uid, D)) == {"knight": 0, "mage": 0, "archer": 0, "druid": 15, "necromancer": 0}
+    _be(conn, uid, "mage")
+    s = game.state(conn, uid, D)
+    assert _class_xp(s)["druid"] == 15 and _class_xp(s)["mage"] == 0  # the day stays the druid's
+    assert s["day"]["cleared"] and s["areas"][0]["xp"] == 5 and s["streak"]["streak"] == 1  # shared
+
+
+def test_a_boss_pays_the_current_class(conn, uid):
+    game.set_area(conn, uid, "Work")
+    _be(conn, uid, "archer")
+    boss = _boss_task(conn, uid, steps=1)
+    game.start_boss(conn, uid, boss, "Work", D)
+    tasks.update_task(conn, boss["id"], uid, status="done")
+    assert _earned(conn, "boss") == ["archer"]
+
+
+def test_a_trackers_week_pays_the_current_class(conn, uid):
+    _be(conn, uid, "archer")
+    t = _workouts(conn, uid)
+    game.log_tracker(conn, uid, t, 1, D)
+    game.log_tracker(conn, uid, t, 1, D)
+    assert _earned(conn, "tracker_week") == ["archer"]
+
+
+def test_an_encounter_pays_the_current_class(conn, uid):
+    game.set_area(conn, uid, "Mind")
+    _be(conn, uid, "archer")
+    e = game.offer_encounters(conn, uid, D, [{"title": "Read", "url": "https://example.com", "kind": "advance", "area_id": "Mind"}])[0]
+    game.update_encounter(conn, uid, e["id"], "taken")
+    game.update_encounter(conn, uid, e["id"], "done")
+    assert _earned(conn, "encounter") == ["archer"]
+
+
+def test_a_members_finish_pays_the_quest_owners_class(settings, conn, uid):
+    ana = add_user(settings, "ana")["id"]
+    t = _task(conn, uid, "a")
+    list_id = conn.execute("SELECT list_id FROM tasks WHERE id = ?", (t,)).fetchone()[0]
+    lists.add_member(conn, list_id, ana)
+    _be(conn, uid, "archer")
+    _be(conn, ana, "mage")
+    game.plan(conn, uid, D, [{"task_id": t, "area_id": None}], [])
+    tasks.update_task(conn, t, ana, status="done")
+    assert _earned(conn, "day") == ["archer"]
+
+
+@pytest.mark.parametrize("stored", ['{"hero_class": "bard"}', '{"hero_class": 5}', '{"hero_class": null}'])
+def test_a_finish_with_damaged_settings_pays_the_knight(conn, uid, stored):
+    game.profile(conn, uid)
+    with conn:
+        conn.execute("UPDATE game_profiles SET settings = ? WHERE user_id = ?", (stored, uid))
+    t = _task(conn, uid, "a")
+    game.plan(conn, uid, D, [{"task_id": t, "area_id": None}], [])
+    tasks.update_task(conn, t, uid, status="done")
+    assert tasks.get_task(conn, t)["status"] == "done"
+    assert _earned(conn, "day") == ["knight"]

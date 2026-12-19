@@ -286,6 +286,12 @@ MIGRATIONS = [
     CREATE UNIQUE INDEX bosses_one_active ON bosses(user_id, area_id) WHERE status = 'active';
     CREATE INDEX bosses_task_id ON bosses(task_id);
     """,
+    # 16: each class has its own XP: a row records the class the person was when it was paid. What was earned
+    # before is the knight's (the default), and an earlier version deployed again still writes rows without
+    # the column, which become the knight's too.
+    """
+    ALTER TABLE xp_ledger ADD COLUMN hero_class TEXT NOT NULL DEFAULT 'knight';
+    """,
 ]
 
 

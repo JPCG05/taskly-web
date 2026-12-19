@@ -391,7 +391,7 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
 // The schema as data. The page and docs/data-model.svg are both drawn from it.
 // since/until: the schema versions (PRAGMA user_version) a table, column or reference exists in.
 const MODEL = {
-  version: 15,
+  version: 16,
   // From schema 4 the OAuth tables need a band below the others, and from schema 12 the Quest tables another.
   canvas: { width: 1160, height: 700, tall: { since: 4, height: 1210 }, taller: { since: 12, height: 2600 } },
   versions: {
@@ -409,7 +409,8 @@ const MODEL = {
     12: { text: "The Quest layer: a daily-quest game over the tasks. `game_profiles`, `areas`, `days`, `day_quests`, `bosses`, `trackers`, `tracker_logs`, `encounters` and `xp_ledger`. Deleting a task keeps its quests and bosses (`task_id` becomes NULL), and XP is only ever added to the ledger. Nothing existing changed." },
     13: { text: "`days.planned_at`: when a day was first planned. Finishing a task clears a day only once it has been planned, so a quest carried to tomorrow and finished early doesn't clear tomorrow before its plan. Existing days have none." },
     14: { text: "`encounters.url` may be empty: a side quest the person writes on the page needs no link. SQLite can't change a CHECK, so the table was made again with its rows; its columns are the same." },
-    15: { text: "The current schema. Bosses may have an optional deadline; when it passes an active boss fails, but its task stays open. SQLite can't change a CHECK, so the table was made again with its rows; existing bosses have no deadline." },
+    15: { text: "Bosses may have an optional deadline; when it passes an active boss fails, but its task stays open. SQLite can't change a CHECK, so the table was made again with its rows; existing bosses have no deadline." },
+    16: { text: "The current schema. Each class has its own XP: `xp_ledger.hero_class` is the class that earned it. Everything earned before is the knight's." },
   },
   tables: [
     {
@@ -753,7 +754,7 @@ const MODEL = {
     {
       id: "xp_ledger", since: 12, x: 64, y: 1490,
       short: "every XP ever earned, append-only",
-      about: "The only record of XP. Levels, the hero's and each area's, are worked out from its sums (`game_rules.level_for`). Rows are only added, and a retry can't pay twice.",
+      about: "The only record of XP. Levels, each class's and each area's, are worked out from its sums (`game_rules.level_for`). Rows are only added, and a retry can't pay twice.",
       key: "Unique: `(user_id, source, source_key)`, so a day, boss, tracker week or encounter pays once (`INSERT OR IGNORE`).",
       columns: [
         { name: "id", sql: "INTEGER PRIMARY KEY AUTOINCREMENT" },
@@ -764,6 +765,7 @@ const MODEL = {
         { name: "xp", sql: "INTEGER NOT NULL CHECK (xp > 0)", note: "Always above 0: XP is only ever added, so a level never drops." },
         { name: "day", sql: "TEXT NOT NULL CHECK (date(day) IS day)" },
         { name: "created_at", sql: "TEXT NOT NULL DEFAULT now" },
+        { name: "hero_class", sql: "TEXT NOT NULL DEFAULT 'knight'", since: 16, note: "The class the person was when it was paid. Levels are per class; an area's level counts them all." },
       ],
       indexes: [{ name: "xp_ledger_user_day", on: "user_id, day" }],
       code: "`game.py`; the amounts are in `game_rules.py`",

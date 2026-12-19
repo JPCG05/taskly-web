@@ -150,6 +150,17 @@ def _today_readonly(conn: sqlite3.Connection, user_id: int) -> str:
     return datetime.now(tz).date().isoformat()
 
 
+def _class_readonly(conn: sqlite3.Connection, user_id: int) -> str:
+    """The class the user is now, for the XP they earn, without writing or committing anything, and never
+    raising: for the finish hook. No class chosen, or one this server doesn't know, is the knight."""
+    try:
+        row = conn.execute("SELECT settings FROM game_profiles WHERE user_id = ?", (user_id,)).fetchone()
+        chosen = json.loads(row["settings"]).get("hero_class") if row is not None else None
+        return chosen if chosen in game_rules.HERO_CLASSES else "knight"
+    except (sqlite3.Error, ValueError, TypeError, AttributeError):
+        return "knight"
+
+
 def update_profile(conn: sqlite3.Connection, user_id: int, *, time_zone: str | None = None,
                    daily_quest_count: int | None = None, settings: dict | None = None) -> dict:
     current = _stored_profile(conn, user_id)
@@ -394,8 +405,10 @@ def _settle_tracker_week(conn: sqlite3.Connection, user_id: int, tracker, week: 
     if not game_rules.tracker_week_met(spec, days):
         return 0
     cur = conn.execute(
-        "INSERT OR IGNORE INTO xp_ledger (user_id, area_id, source, source_key, xp, day) VALUES (?, ?, 'tracker_week', ?, ?, ?)",
-        (user_id, row["area_id"], f"{row['id']}:{week}", game_rules.TRACKER_WEEK_XP, day or sunday.isoformat()))
+        "INSERT OR IGNORE INTO xp_ledger (user_id, area_id, source, source_key, xp, day, hero_class) "
+        "VALUES (?, ?, 'tracker_week', ?, ?, ?, ?)",
+        (user_id, row["area_id"], f"{row['id']}:{week}", game_rules.TRACKER_WEEK_XP, day or sunday.isoformat(),
+         _class_readonly(conn, user_id)))
     return game_rules.TRACKER_WEEK_XP if cur.rowcount else 0
 
 
@@ -463,9 +476,11 @@ def _settle_day(conn: sqlite3.Connection, day_id: int, *, planned_only: bool = F
     conn.execute("UPDATE days SET cleared_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND cleared_at IS NULL",
                  (day_id,))
     done_areas = [q["area_id"] for q in quests if q["kind"] == "quest" and q["outcome"] == "done"]
+    hero_class = _class_readonly(conn, row["user_id"])
     for area_id, key, xp in game_rules.day_awards(day_id, done_areas):
-        conn.execute("INSERT OR IGNORE INTO xp_ledger (user_id, area_id, source, source_key, xp, day) VALUES (?, ?, 'day', ?, ?, ?)",
-                     (row["user_id"], area_id, key, xp, row["day"]))
+        conn.execute("INSERT OR IGNORE INTO xp_ledger (user_id, area_id, source, source_key, xp, day, hero_class) "
+                     "VALUES (?, ?, 'day', ?, ?, ?, ?)",
+                     (row["user_id"], area_id, key, xp, row["day"], hero_class))
 
 
 def _fail_expired_bosses(conn: sqlite3.Connection, user_id: int, now: str) -> None:
@@ -488,8 +503,10 @@ def _defeat_boss(conn: sqlite3.Connection, task: dict) -> None:
             return
         conn.execute("UPDATE bosses SET status = 'defeated', steps = ?, ended_at = ? WHERE id = ? AND status = 'active'",
                      (steps, now, boss["id"]))
-        conn.execute("INSERT OR IGNORE INTO xp_ledger (user_id, area_id, source, source_key, xp, day) VALUES (?, ?, 'boss', ?, ?, ?)",
-                     (boss["user_id"], boss["area_id"], boss["id"], game_rules.boss_xp(steps), _today_readonly(conn, boss["user_id"])))
+        conn.execute("INSERT OR IGNORE INTO xp_ledger (user_id, area_id, source, source_key, xp, day, hero_class) "
+                     "VALUES (?, ?, 'boss', ?, ?, ?, ?)",
+                     (boss["user_id"], boss["area_id"], boss["id"], game_rules.boss_xp(steps),
+                      _today_readonly(conn, boss["user_id"]), _class_readonly(conn, boss["user_id"])))
     except (sqlite3.Error, KeyError, TypeError, ValueError):
         pass
 
@@ -993,8 +1010,10 @@ def update_encounter(conn: sqlite3.Connection, user_id: int, encounter_id: str, 
                      (new_state, row["feedback"] if feedback is KEEP else feedback, _stamp(), encounter_id))
         if new_state == "done":
             xp = game_rules.ENCOUNTER_XP * conn.execute(
-                "INSERT OR IGNORE INTO xp_ledger (user_id, area_id, source, source_key, xp, day) VALUES (?, ?, 'encounter', ?, ?, ?)",
-                (user_id, row["area_id"], encounter_id, game_rules.ENCOUNTER_XP, today)).rowcount
+                "INSERT OR IGNORE INTO xp_ledger (user_id, area_id, source, source_key, xp, day, hero_class) "
+                "VALUES (?, ?, 'encounter', ?, ?, ?, ?)",
+                (user_id, row["area_id"], encounter_id, game_rules.ENCOUNTER_XP, today,
+                 _class_readonly(conn, user_id))).rowcount
     return {**_encounter_dict(conn.execute("SELECT * FROM encounters WHERE id = ?", (encounter_id,)).fetchone()), "xp": xp}
 
 
@@ -1047,6 +1066,23 @@ def _periods(today: str) -> dict[str, tuple[str, str]]:
             "year": (date(d.year, 1, 1).isoformat(), date(d.year, 12, 31).isoformat())}
 
 
+def class_levels(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    """Every class's XP and level, in HERO_CLASSES order: each class earns its own."""
+    earned = {r["hero_class"]: r["xp"] for r in conn.execute(
+        "SELECT hero_class, SUM(xp) AS xp FROM xp_ledger WHERE user_id = ? GROUP BY hero_class", (user_id,))}
+    out = []
+    for name in game_rules.HERO_CLASSES:
+        xp = earned.get(name, 0)
+        level = game_rules.level_for(xp)
+        out.append({"class": name, "xp": xp, **level, "roman": game_rules.roman(level["level"])})
+    return out
+
+
+def _current(classes: list[dict], settings: dict) -> dict:
+    """The current class's entry of class_levels: the knight when none is chosen (or none known)."""
+    return next((c for c in classes if c["class"] == settings["hero_class"]), classes[0])
+
+
 def _area_state(conn: sqlite3.Connection, user_id: int, row, periods: dict) -> dict:
     xp = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM xp_ledger WHERE user_id = ? AND area_id = ?",
                       (user_id, row["id"])).fetchone()[0]
@@ -1095,9 +1131,9 @@ def state(conn: sqlite3.Connection, user_id: int, today: str) -> dict:
     settings = prof["settings"]
     periods = _periods(today)
 
-    total_xp = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM xp_ledger WHERE user_id = ?", (user_id,)).fetchone()[0]
-    hero_level = game_rules.level_for(total_xp)
-    hero = {"xp": total_xp, **hero_level, "roman": game_rules.roman(hero_level["level"])}
+    classes = class_levels(conn, user_id)
+    current = _current(classes, settings)
+    hero = {k: current[k] for k in ("xp", "level", "into", "need", "roman")}
     areas = [_area_state(conn, user_id, r, periods) for r in conn.execute(
         "SELECT * FROM areas WHERE user_id = ? AND archived_at IS NULL ORDER BY position, name", (user_id,))]
 
@@ -1137,7 +1173,7 @@ def state(conn: sqlite3.Connection, user_id: int, today: str) -> dict:
     rewards = []
     for reward in settings.get("rewards", []):
         ref = reward.get("area")
-        have = hero_level["level"] if not ref else area_levels.get(ref, area_levels.get(str(ref).casefold(), 0))
+        have = hero["level"] if not ref else area_levels.get(ref, area_levels.get(str(ref).casefold(), 0))
         rewards.append({**reward, "claimed_on": reward.get("claimed_on"), "unlocked": have >= reward["level"]})
 
     recent = []
@@ -1146,14 +1182,14 @@ def state(conn: sqlite3.Connection, user_id: int, today: str) -> dict:
         recent.append({"day": r["day"], "verdict": game_rules.day_verdict(quests), "summary": r["summary"]})
 
     return {"today": today, "time_zone": prof["time_zone"], "daily_quest_count": prof["daily_quest_count"],
-            "settings": settings, "hero": hero, "areas": areas,
+            "settings": settings, "hero": hero, "classes": classes, "areas": areas,
             "compound": {"cleared_days": cleared_days, "value": game_rules.compound(cleared_days),
                          "label": game_rules.compound_label(cleared_days)},
             "streak": streak, "day": today_day, "waiting": waiting(conn, user_id, today), "bosses": bosses,
             "trophies": trophies, "overdue_bosses": overdue_bosses, "failed_bosses": overdue_bosses,
             "trackers": trackers, "encounters": encounters, "feedback": feedback,
             "rewards": rewards, "recent_days": recent,
-            "knight": _knight(conn, user_id, hero_level["level"], today_day, streak, settings["hero_class"])}
+            "knight": _knight(conn, user_id, hero["level"], today_day, streak, settings["hero_class"])}
 
 
 def _streak(conn: sqlite3.Connection, user_id: int, settings: dict, today: str) -> dict:
@@ -1195,13 +1231,13 @@ def _knight(conn: sqlite3.Connection, user_id: int, level: int, day: dict, strea
 
 def card(conn: sqlite3.Connection, user_id: int, day: dict, today: str) -> dict:
     """What the knight's card (mcp_app.py) draws besides a day just planned or closed, with state's keys."""
-    xp = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM xp_ledger WHERE user_id = ?", (user_id,)).fetchone()[0]
-    level = game_rules.level_for(xp)["level"]
     settings = profile(conn, user_id)["settings"]
-    return {"today": today, "hero": {"xp": xp, "level": level},
+    hero = _current(class_levels(conn, user_id), settings)
+    return {"today": today, "hero": {"xp": hero["xp"], "level": hero["level"]},
             "areas": [dict(r) for r in conn.execute("SELECT id, name, emoji FROM areas WHERE user_id = ?", (user_id,))],
             "bosses": _active_bosses(conn, user_id),
-            "knight": _knight(conn, user_id, level, day, _streak(conn, user_id, settings, today), settings["hero_class"])}
+            "knight": _knight(conn, user_id, hero["level"], day, _streak(conn, user_id, settings, today),
+                              settings["hero_class"])}
 
 
 def _active_bosses(conn: sqlite3.Connection, user_id: int) -> list[dict]:

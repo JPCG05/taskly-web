@@ -635,6 +635,16 @@ def test_doing_an_encounter_pays_five(client, token):
     assert "No encounter" in call(client, token, "update_encounter", encounter_id="zzz", state="done")
 
 
+def test_the_card_shows_the_current_classs_level(client, token, conn):
+    conn.execute("INSERT INTO xp_ledger (user_id, source, source_key, xp, day) VALUES (?, 'day', 'x', 95, ?)",
+                 (_maria(conn), DAY))
+    conn.commit()
+    call(client, token, "update_game_settings", hero_class="druid")
+    planned = call(client, token, "plan_day", day=DAY, today=DAY)
+    assert planned["card"]["hero"] == {"xp": 0, "level": 1}
+    assert call(client, token, "get_game", today=DAY)["classes"][0]["xp"] == 95
+
+
 def test_start_boss_with_steps_then_ticking_them_defeats_it(client, token, conn):
     game.set_area(conn, _maria(conn), "Health")
     work = new_list(client, "Work")
