@@ -873,12 +873,16 @@ def test_state_of_a_new_player(conn, uid):
 
 
 def test_a_new_class_starts_at_level_1_and_the_rest_stays(conn, uid):
+    conn.execute("INSERT INTO xp_ledger (user_id, source, source_key, xp, day) VALUES (?, 'day', 'x', 95, ?)", (uid, D))
+    conn.commit()
     before = game.state(conn, uid, D)
     assert before["settings"]["hero_class"] is None and before["knight"]["class"] == "knight"
+    assert (before["hero"]["level"], before["hero"]["xp"]) == (3, 95)
     game.update_profile(conn, uid, settings={"hero_class": "archer"})
     after = game.state(conn, uid, D)
     assert after["knight"]["class"] == "archer" and after["knight"]["chapter"] == "Wayfarer"
-    for key in ("hero", "streak", "areas", "compound", "day", "rewards"):
+    assert (after["hero"]["level"], after["hero"]["xp"]) == (1, 0)  # the archer's own: the knight's XP stays his
+    for key in ("streak", "areas", "compound", "day", "rewards"):
         assert after[key] == before[key]
     assert after["knight"]["armor"] == before["knight"]["armor"]
 
@@ -1161,3 +1165,26 @@ def test_a_finish_with_damaged_settings_pays_the_knight(conn, uid, stored):
     tasks.update_task(conn, t, uid, status="done")
     assert tasks.get_task(conn, t)["status"] == "done"
     assert _earned(conn, "day") == ["knight"]
+
+
+def test_the_class_of_the_moment_is_the_knight_when_nothing_can_be_read(conn, uid):
+    assert game._class_readonly(conn, uid) == "knight"  # no profile row yet
+    _be(conn, uid, "mage")
+    assert game._class_readonly(conn, uid) == "mage"
+    conn.execute("PRAGMA ignore_check_constraints = ON")  # the table refuses a settings that isn't an object
+    with conn:
+        conn.execute("UPDATE game_profiles SET settings = '[]' WHERE user_id = ?", (uid,))
+    conn.execute("PRAGMA ignore_check_constraints = OFF")
+    assert game._class_readonly(conn, uid) == "knight"
+
+
+def test_a_reward_unlocks_at_its_own_classs_level(conn, uid):
+    game.update_profile(conn, uid, settings={"rewards": [
+        {"id": "old", "level": 2, "text": "A coffee"},
+        {"id": "druid", "level": 2, "text": "A walk", "hero_class": "druid"}]})
+    conn.execute("INSERT INTO xp_ledger (user_id, source, source_key, xp, day, hero_class) VALUES (?, 'day', 'x', 30, ?, 'druid')", (uid, D))
+    conn.commit()
+    for now in ("knight", "druid", "mage"):  # whatever class they are
+        _be(conn, uid, now)
+        assert [(r["id"], r["hero_class"], r["unlocked"]) for r in game.state(conn, uid, D)["rewards"]] == [
+            ("old", "knight", False), ("druid", "druid", True)]

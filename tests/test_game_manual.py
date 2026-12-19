@@ -357,9 +357,22 @@ def test_side_quests_keep_the_daily_limit_and_real_links(client):
 
 # ---- rewards ----
 
+def save_rewards(client, *rewards):
+    return client.patch("/api/game/settings", json={"rewards": list(rewards)})
+
+
+def give_xp(settings, hero_class, xp=1000):
+    with closing(db.connect(settings.db_path)) as conn, conn:
+        conn.execute("INSERT INTO xp_ledger (user_id, source, source_key, xp, day, hero_class) VALUES (1, 'day', ?, ?, ?, ?)",
+                     (f"x:{hero_class}", xp, DAY, hero_class))
+
+
+def be(client, hero_class):
+    assert client.patch("/api/game/settings", json={"settings": {"hero_class": hero_class}}).status_code == 200
+
+
 def test_rewards_are_replaced_and_keep_their_claims(client, settings):
-    def save(*rewards):
-        return client.patch("/api/game/settings", json={"rewards": list(rewards)})
+    save = lambda *rewards: save_rewards(client, *rewards)
     game_on, trip = {"level": 2, "text": "New game"}, {"level": 5, "text": "Trip", "area": "Work"}
     saved = save(game_on, trip).json()["settings"]["rewards"]
     assert [(r["text"], r["level"], r["area"], r["claimed_on"]) for r in saved] == [("New game", 2, None, None), ("Trip", 5, "Work", None)]
@@ -371,3 +384,32 @@ def test_rewards_are_replaced_and_keep_their_claims(client, settings):
     for bad in ({"level": 1, "text": "x"}, {"level": 2, "text": ""}, {"level": 2}):
         assert save(bad).status_code == 422
     assert save().json()["settings"]["rewards"] == []
+
+
+def test_rewards_sent_without_a_class_keep_theirs_and_a_new_one_gets_the_current(client, settings):
+    cake, walk = {"level": 2, "text": "Cake"}, {"level": 2, "text": "Walk"}
+    save_rewards(client, {**cake, "hero_class": "knight"}, {**walk, "hero_class": "druid"})
+    before = {r["text"]: r for r in state(client)["rewards"]}
+    be(client, "mage")
+    save_rewards(client, walk, {"level": 3, "text": "New"}, {"level": 4, "text": "Trip", "area": "Work"})  # an old page
+    after = {r["text"]: r for r in state(client)["rewards"]}
+    assert {text: r["hero_class"] for text, r in after.items()} == {"Walk": "druid", "New": "mage", "Trip": None}
+    assert after["Walk"]["id"] == before["Walk"]["id"]
+
+
+def test_two_classes_can_have_the_same_reward_and_each_keeps_its_claim(client, settings):
+    cakes = [{"level": 2, "text": "Cake", "hero_class": "knight"}, {"level": 2, "text": "Cake", "hero_class": "druid"}]
+    save_rewards(client, *cakes)
+    knights, druids = state(client)["rewards"]
+    assert knights["id"] != druids["id"]
+    give_xp(settings, "druid")
+    claim = lambda ref: client.patch("/api/game/settings", json={"claim_reward": ref, "today": DAY})
+    assert claim(knights["id"]).status_code == 422  # the druid's level doesn't count
+    assert claim("cake").status_code == 200  # by its text: the one that can be claimed
+    for sent in (cakes, cakes[::-1], [{"level": 2, "text": "Cake"}] * 2):  # the last as an old page sends them
+        save_rewards(client, *sent)
+        assert {r["hero_class"]: r["claimed_on"] for r in state(client)["rewards"]} == {"knight": None, "druid": DAY}
+
+
+def test_a_rewards_class_must_be_one_of_the_five(client):
+    assert save_rewards(client, {"level": 2, "text": "Cake", "hero_class": "bard"}).status_code == 422

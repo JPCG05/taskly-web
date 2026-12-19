@@ -161,8 +161,10 @@ class Season(BaseModel):
 
 class RewardItem(BaseModel):
     """A real-life treat the user set for reaching a level."""
-    level: Annotated[int, Field(ge=2, description="The level (the hero's, or the area's) that unlocks it.")]
-    area: Annotated[str | None, Field(description="The area's name; leave out for the hero's level.")] = None
+    level: Annotated[int, Field(ge=2, description="The level (the class's, or the area's) that unlocks it.")]
+    area: Annotated[str | None, Field(description="The area's name; leave out for a class's level.")] = None
+    hero_class: Annotated[game.HeroClass | None, Field(description=(
+        "The class whose level unlocks it; leave out for the current class's, or with an area."))] = None
     text: Annotated[str, Field(min_length=1, max_length=200, description="The treat, in a few words.")]
 
 
@@ -507,8 +509,9 @@ def build(settings: Settings) -> MCPServer:
 
     @server.tool(annotations=READ, meta=mcp_app.CARD_TOOL_META)
     def get_game(today: Annotated[DueDate | None, Field(description=GAME_TODAY_HELP)] = None) -> dict:
-        """The user's Quest today: hero level and XP, the streak, today's quests and their verdict, areas,
-        trackers, active bosses, encounters and rewards. Call it first, then plan_day.
+        """The user's Quest today: hero level and XP (the current class's; `classes` has every class's), the
+        streak, today's quests and their verdict, areas, trackers, active bosses, encounters and rewards.
+        Call it first, then plan_day.
         Apps that can show it draw a card beside this answer (plan_day's and close_day's too) with the hero
         (a knight, or the class they chose), the level, the verdict, the day's quests and the bosses: there
         don't list those again, say only what helps. Where no card shows, like a terminal, list them."""
@@ -741,12 +744,12 @@ def build(settings: Settings) -> MCPServer:
             "How many encounters a day, 0 to 2. Leave out to keep."))] = None,
         debrief_at: Annotated[DueTime | None, Field(description=(
             "HH:MM, 24-hour, when the day's debrief is due. Leave out to keep."))] = None,
-        hero_class: Annotated[Literal["knight", "mage", "archer", "druid", "necromancer"] | None, Field(description=(
-            "The hero's class: the character and the scene the user sees. Level and XP stay. "
+        hero_class: Annotated[game.HeroClass | None, Field(description=(
+            "The hero's class: the character and the scene the user sees. Each class has its own XP and level. "
             "Leave out to keep."))] = None,
         rewards: Annotated[list[RewardItemSchema] | None, Field(max_length=50, description=(
-            "Replaces ALL the rewards, each {level (2 or more), area?, text}. A reward with the same text and "
-            "level as an old one keeps its claim. [] removes them all. Leave out to keep."))] = None,
+            "Replaces ALL the rewards, each {level (2 or more), area? or hero_class?, text}. A reward with the "
+            "same text and level as an old one keeps its claim. [] removes them all. Leave out to keep."))] = None,
         claim_reward: Annotated[str | None, Field(description=(
             "A reward's id or text: marks it claimed today. It must be unlocked."))] = None,
         today: Annotated[DueDate | None, Field(description=GAME_TODAY_HELP)] = None,

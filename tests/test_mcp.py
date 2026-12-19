@@ -736,6 +736,13 @@ def test_claiming_a_reward_dates_it(client, token, conn):
     assert "level" in call(client, token, "update_game_settings", rewards=[{"level": 1, "text": "x"}])
 
 
+def test_an_agents_reward_belongs_to_a_class(client, token):
+    call(client, token, "update_game_settings", hero_class="mage")
+    call(client, token, "update_game_settings", rewards=[
+        {"level": 5, "text": "Headphones", "hero_class": "druid"}, {"level": 5, "text": "Trip", "hero_class": None}])
+    assert [r["hero_class"] for r in call(client, token, "get_game", today=DAY)["rewards"]] == ["druid", "mage"]
+
+
 def test_a_claim_takes_the_users_today(client, token, conn):
     schema = {t["name"]: t for t in rpc(client, token, "tools/list")["tools"]}["update_game_settings"]["inputSchema"]
     assert schema["properties"]["today"]["description"].startswith("The user's date today")

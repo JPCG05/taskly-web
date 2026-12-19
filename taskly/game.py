@@ -43,11 +43,16 @@ class Season(BaseModel):
     theme: str = Field(max_length=200)
 
 
+HeroClass = Literal["knight", "mage", "archer", "druid", "necromancer"]
+
+
 class Reward(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
     level: int = Field(ge=2)
     area: str | None = None
+    # The class whose level unlocks it; None on an area's, and on one stored before classes (the knight's).
+    hero_class: HeroClass | None = None
     text: str = Field(max_length=200)
     claimed_on: date | None = None
 
@@ -62,7 +67,7 @@ class GameSettings(BaseModel):
     debrief_at: Clock = "20:00"
     rewards: list[Reward] = []
     # The character and scene the user sees; None until they choose (the class test opens while it is None).
-    hero_class: Literal["knight", "mage", "archer", "druid", "necromancer"] | None = None
+    hero_class: HeroClass | None = None
 
 
 def _check_day(day: str) -> str:
@@ -1017,36 +1022,78 @@ def update_encounter(conn: sqlite3.Connection, user_id: int, encounter_id: str, 
     return {**_encounter_dict(conn.execute("SELECT * FROM encounters WHERE id = ?", (encounter_id,)).fetchone()), "xp": xp}
 
 
+def _reward_class(reward: dict) -> str | None:
+    """The class whose level unlocks a reward: none for an area's; the knight's when none is stored (from before
+    classes)."""
+    return None if reward.get("area") else reward.get("hero_class") or "knight"
+
+
+def _unlocked_by(conn: sqlite3.Connection, user_id: int, classes: list[dict]):
+    """A function saying whether a reward is unlocked: the area's level, else its class's. `state` and the claim
+    both use it, so what shows as unlocked is what can be claimed."""
+    class_level = {c["class"]: c["level"] for c in classes}
+    area_levels = {}
+    for r in conn.execute("SELECT id, name FROM areas WHERE user_id = ?", (user_id,)):
+        area_xp = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM xp_ledger WHERE user_id = ? AND area_id = ?",
+                               (user_id, r["id"])).fetchone()[0]
+        level = game_rules.level_for(area_xp)["level"]
+        area_levels[r["id"]] = area_levels[r["name"].casefold()] = level
+
+    def unlocked(reward: dict) -> bool:
+        ref = reward.get("area")
+        have = area_levels.get(ref, area_levels.get(str(ref).casefold(), 0)) if ref else class_level[_reward_class(reward)]
+        return have >= reward["level"]
+    return unlocked
+
+
+def _match_old_reward(old: list[dict], taken: set[int], sent: dict) -> dict:
+    """The stored reward a sent one stands for, or {}: the first not taken yet with its text and level that fits
+    (an area's for an area's, else one without an area, of the same class if the sent one names a class)."""
+    for i, was in enumerate(old):
+        if i in taken or was["text"].casefold() != sent["text"].casefold() or was["level"] != sent["level"]:
+            continue
+        if sent.get("area"):
+            fits = bool(was.get("area"))
+        else:
+            fits = not was.get("area") and (not sent.get("hero_class") or _reward_class(was) == sent["hero_class"])
+        if fits:
+            taken.add(i)
+            return was
+    return {}
+
+
 def rewards_after(conn: sqlite3.Connection, user_id: int, rewards: list[dict] | None, claim: str | None,
                   today: str | None = None) -> list[dict]:
-    """The reward list a settings change leaves: `rewards` (each {level, area, text}) replaces them all, a
-    reward with the same text and level keeping its id and claim; `claim` (an id or text) marks one claimed
-    today. Settled in memory, so a refusal (GameError) writes nothing; the caller saves it with update_profile.
-    `today` is the caller's day (the page's); without it, today in the user's zone, else UTC's. It matters:
-    checking the level settles the game up to that day, closing the days before its yesterday."""
-    old = profile(conn, user_id)["settings"].get("rewards", [])
+    """The reward list a settings change leaves: `rewards` (each {level, text, area or hero_class}) replaces them
+    all, a reward with the same text, level and class (or area) keeping its id and claim; `claim` (an id or
+    text) marks one claimed today. Settled in memory, so a refusal (GameError) writes nothing; the caller saves
+    it with update_profile. `today` is the caller's day (the page's); without it, today in the user's zone, else
+    UTC's. It matters: checking the level settles the game up to that day, closing the days before its yesterday.
+    One sent with neither area nor class (an older page sends none) keeps the class it had, else gets the
+    current one."""
+    old_settings = profile(conn, user_id)["settings"]
+    old = old_settings.get("rewards", [])
     if rewards is not None:
-        keep = {(r["text"].casefold(), r["level"]): r for r in old}
-        listed = []
+        taken, listed = set(), []
         for r in rewards:
-            was = keep.get((r["text"].casefold(), r["level"]), {})
-            listed.append({"id": was.get("id") or _new_id(), "level": r["level"], "area": r.get("area"),
-                           "text": r["text"], "claimed_on": was.get("claimed_on")})
+            was = _match_old_reward(old, taken, r)
+            area = r.get("area")
+            hero_class = None if area else (r.get("hero_class") or (_reward_class(was) if was else None)
+                                            or old_settings.get("hero_class") or "knight")
+            listed.append({"id": was.get("id") or _new_id(), "level": r["level"], "area": area,
+                           "hero_class": hero_class, "text": r["text"], "claimed_on": was.get("claimed_on")})
     else:
         listed = [dict(r) for r in old]
     if claim is not None:
         today = today_for(conn, user_id, today)
         ref = claim.strip()
-        found = next((r for r in listed if r["id"] == ref), None) or next(
-            (r for r in listed if r["text"].casefold() == ref.casefold()), None)
-        if found is None:
+        named = [r for r in listed if r["id"] == ref] or [r for r in listed if r["text"].casefold() == ref.casefold()]
+        if not named:
             raise GameError(f"No reward {claim!r}. Rewards come from get_game.")
-        shown = state(conn, user_id, today)
-        names = {a["id"]: a["level"] for a in shown["areas"]}
-        names.update({a["name"].casefold(): a["level"] for a in shown["areas"]})
-        have = shown["hero"]["level"] if not found["area"] else names.get(
-            found["area"], names.get(str(found["area"]).casefold(), 0))
-        if have < found["level"]:
+        unlocked = _unlocked_by(conn, user_id, state(conn, user_id, today)["classes"])
+        # Two classes can have the same text: the one that can be claimed.
+        found = next((r for r in named if unlocked(r) and not r.get("claimed_on")), named[0])
+        if not unlocked(found):
             raise GameError(f"{found['text']!r} is not unlocked yet (level {found['level']} needed)")
         found["claimed_on"] = today
     return listed
@@ -1164,17 +1211,9 @@ def state(conn: sqlite3.Connection, user_id: int, today: str) -> dict:
                 for r in conn.execute("SELECT * FROM encounters WHERE user_id = ? AND feedback IS NOT NULL "
                                       "ORDER BY updated_at DESC, id LIMIT 20", (user_id,))]
 
-    area_levels = {}
-    for r in conn.execute("SELECT id, name FROM areas WHERE user_id = ?", (user_id,)):
-        area_xp = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM xp_ledger WHERE user_id = ? AND area_id = ?",
-                               (user_id, r["id"])).fetchone()[0]
-        level = game_rules.level_for(area_xp)["level"]
-        area_levels[r["id"]] = area_levels[r["name"].casefold()] = level
-    rewards = []
-    for reward in settings.get("rewards", []):
-        ref = reward.get("area")
-        have = hero["level"] if not ref else area_levels.get(ref, area_levels.get(str(ref).casefold(), 0))
-        rewards.append({**reward, "claimed_on": reward.get("claimed_on"), "unlocked": have >= reward["level"]})
+    unlocked = _unlocked_by(conn, user_id, classes)
+    rewards = [{**reward, "hero_class": _reward_class(reward), "claimed_on": reward.get("claimed_on"),
+                "unlocked": unlocked(reward)} for reward in settings.get("rewards", [])]
 
     recent = []
     for r in conn.execute("SELECT * FROM days WHERE user_id = ? AND day <= ? ORDER BY day DESC LIMIT 7", (user_id, today)):

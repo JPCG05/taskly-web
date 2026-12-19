@@ -143,7 +143,9 @@ class CloseBody(BaseModel):
 class RewardBody(BaseModel):
     level: Annotated[StrictInt, Field(ge=2, le=1000)]
     text: Annotated[str, Field(min_length=1, max_length=200)]
-    area: Annotated[str, Field(max_length=100)] | None = None  # an area's id or name; null: the hero's level
+    area: Annotated[str, Field(max_length=100)] | None = None  # an area's id or name; null: a class's level
+    # The class whose level unlocks it; null or left out: the one it had, else the current class.
+    hero_class: game.HeroClass | None = None
 
 
 class SettingsPatch(BaseModel):
