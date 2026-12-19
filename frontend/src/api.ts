@@ -24,6 +24,7 @@ export type Me = { username: string };
 
 // GET /api/game?today=YYYY-MM-DD: the Quest's state, field for field as game.state makes it.
 export type Level = { level: number; into: number; need: number };
+export type ClassLevel = Level & { class: HeroClass; xp: number; roman: string }; // each class has its own XP and level
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 export type StoredReward = { id: string; level: number; area: string | null; text: string; claimed_on: string | null };
 export type GameReward = StoredReward & { unlocked: boolean }; // state.rewards adds whether its level is reached
@@ -76,7 +77,8 @@ export type Game = {
   time_zone: string | null;
   daily_quest_count: number;
   settings: GameSettings;
-  hero: Level & { xp: number; roman: string };
+  hero: Level & { xp: number; roman: string }; // the current class's
+  classes?: ClassLevel[]; // all five; missing in a copy from before each class had its level
   areas: GameArea[];
   compound: { cleared_days: number; value: number; label: string };
   streak: { streak: number; best: number; shields: number };

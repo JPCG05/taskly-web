@@ -51,3 +51,21 @@ export function heroClass(game: Game): HeroClass {
   const stored: unknown = game.settings?.hero_class;
   return (HERO_CLASSES as readonly unknown[]).includes(stored) ? (stored as HeroClass) : "knight";
 }
+
+// The level of each class that has XP, for the classes this page knows. A class with none has never been played.
+export function classLevels(game: Game): Partial<Record<HeroClass, number>> {
+  const levels: Partial<Record<HeroClass, number>> = {};
+  for (const cls of HERO_CLASSES) {
+    const row = game.classes?.find((entry) => entry.class === cls);
+    if (row && row.xp > 0) levels[cls] = row.level;
+  }
+  return levels;
+}
+
+// "Also: Knight, level 3 · Mage, level 2": the other classes played, in the classes' order; "" when there are none.
+export function alsoPlayed(game: Game): string {
+  const now = heroClass(game);
+  const levels = classLevels(game);
+  const others = HERO_CLASSES.filter((cls) => cls !== now && levels[cls] !== undefined);
+  return others.length ? `Also: ${others.map((cls) => `${HERO[cls].name}, level ${levels[cls]}`).join(" · ")}` : "";
+}

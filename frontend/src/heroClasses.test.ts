@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Game } from "./api";
-import { HERO, heroClass } from "./heroClasses";
+import { alsoPlayed, classLevels, HERO, heroClass } from "./heroClasses";
 import { HERO_CLASSES } from "./gameRules";
 
 const withClass = (hero_class: unknown): Game => ({ settings: { hero_class } }) as unknown as Game;
@@ -14,6 +14,21 @@ test("no class chosen, a copy from before classes and a class this page doesn't 
   expect(heroClass({ settings: {} } as unknown as Game)).toBe("knight");
   expect(heroClass({} as unknown as Game)).toBe("knight");
   expect(heroClass(withClass("bard"))).toBe("knight");
+});
+
+const played = (hero_class: string, xp: Record<string, [xp: number, level: number]>): Game =>
+  ({ settings: { hero_class }, classes: Object.entries(xp).map(([cls, [got, level]]) => ({ class: cls, xp: got, level })) }) as unknown as Game;
+
+test("a class has a level to show once it has XP", () => {
+  expect(classLevels(played("druid", { knight: [95, 3], mage: [0, 1], druid: [5, 1], bard: [40, 2] }))).toEqual({ knight: 3, druid: 1 });
+  expect(classLevels({ settings: {} } as unknown as Game)).toEqual({}); // a copy from before
+});
+
+test("the other classes played are named with their levels", () => {
+  expect(alsoPlayed(played("druid", { knight: [95, 3], druid: [5, 1] }))).toBe("Also: Knight, level 3");
+  expect(alsoPlayed(played("druid", { knight: [95, 3], mage: [40, 2], druid: [0, 1] }))).toBe("Also: Knight, level 3 · Mage, level 2");
+  expect(alsoPlayed(played("knight", { knight: [95, 3], mage: [0, 1] }))).toBe("");
+  expect(alsoPlayed({ settings: {} } as unknown as Game)).toBe("");
 });
 
 test("every class has its words", () => {

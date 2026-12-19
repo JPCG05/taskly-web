@@ -12,7 +12,7 @@ import { sync } from "./device";
 import { localDay } from "./due";
 import { roman, SHIELDS_MAX } from "./gameRules";
 import { GameSettingsForm } from "./GameSettingsForm";
-import { HERO, heroClass } from "./heroClasses";
+import { alsoPlayed, HERO, heroClass } from "./heroClasses";
 import { areaLabel } from "./QuestFields";
 import { levelLine } from "./questText";
 import { RewardsEditor } from "./RewardsEditor";
@@ -24,6 +24,7 @@ export function CharacterSheet({ game, online }: Props) {
   const [panel, setPanel] = useState<"areas" | "rewards" | "settings" | null>(null);
   const { hero, areas, compound, streak } = game;
   const close = () => setPanel(null);
+  const also = alsoPlayed(game);
   const offline = online ? undefined : "Needs a connection";
   return (
     <section className="card quest-card character-sheet" aria-labelledby="quest-sheet">
@@ -42,6 +43,7 @@ export function CharacterSheet({ game, online }: Props) {
       <Meter value={hero.into} max={hero.need} className="xp"
              label={`${hero.into} of ${hero.need} XP to ${levelLine(hero.level + 1, roman(hero.level + 1))}`} />
       <p className="hero-class">Class {HERO[heroClass(game)].name}</p>
+      {also && <p className="hero-class">{also}</p>}
 
       <dl className="sheet-stats">
         <div>

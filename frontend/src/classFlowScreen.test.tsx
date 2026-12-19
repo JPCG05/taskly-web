@@ -12,7 +12,7 @@ type Props = ComponentProps<typeof FlowView>;
 
 function draw(flow: Flow, extra: Partial<Props> = {}): string {
   const html = renderToStaticMarkup(
-    <FlowView flow={flow} mode="test" current="knight" played={false} username="maria" busy={false} error="" onFlow={() => {}} onChoose={() => {}} onLeave={() => {}} {...extra} />,
+    <FlowView flow={flow} mode="test" current="knight" played={false} levels={{}} username="maria" busy={false} error="" onFlow={() => {}} onChoose={() => {}} onLeave={() => {}} {...extra} />,
   );
   expect(html.toLowerCase()).not.toContain("last word");
   expect(html.match(/<h1/g)).toHaveLength(1);
@@ -68,7 +68,7 @@ test("the result: the winner, and the other four", () => {
   expect(html).toContain(HERO.archer.earns);
   expect(html).toMatch(button("Be an archer"));
   expect(html).toContain("Or pick another class");
-  expect(html).toContain("You keep your level and XP, and you can change your class any time from the menu.");
+  expect(html).toContain("Each class has its own level, and your knight keeps theirs. You can change your class any time from the menu.");
   expect(cards(html)).toEqual(["knight", "mage", "druid", "necromancer"]);
   expect(html).not.toContain("Your result");
   expect(draw(result("druid"))).toContain("You sound like a druid.");
@@ -77,7 +77,7 @@ test("the result: the winner, and the other four", () => {
 test("someone new hears only that the class can change", () => {
   const html = draw(result("archer"));
   expect(html).toContain("You can change your class any time from the menu.");
-  expect(html).not.toContain("You keep your level and XP");
+  expect(html).not.toContain("Each class has its own level");
 });
 
 test("previewing another class keeps the result marked", () => {
@@ -103,8 +103,16 @@ test("changing class starts from the current one", () => {
   expect(html).toContain(">You’re an archer.</h1>");
   expect(html).toMatch(button("Stay an archer"));
   expect(html).toContain("Switch to another class");
-  expect(html).toContain(">You keep your level and XP.<");
+  expect(html).toContain(">Each class has its own level. Your other classes keep theirs.<");
   expect(html).not.toContain("Your class now");
+});
+
+test("a class that has been played shows its level, on its card and when it is the one shown", () => {
+  const html = draw(pick("druid"), { mode: "switch", current: "druid", played: true, levels: { knight: 3, druid: 1 } });
+  expect(html).toMatch(/>You’re a druid\.<\/h1><p class="flow-level">Level 1<\/p>/);
+  expect(html).toMatch(/Knight<span class="flow-level">Level 3<\/span>/);
+  expect(times(html, "flow-level")).toBe(2);
+  expect(draw(pick("druid"))).not.toContain("flow-level");
 });
 
 test("changing to another class marks the current one", () => {

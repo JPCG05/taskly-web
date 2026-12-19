@@ -7,7 +7,7 @@ import { Avatar, Wordmark } from "./Chrome";
 import { answer, back, begin, changesClass, chosenElsewhere, errorOn, type Flow, hasPlayed, intro, pick } from "./classFlow";
 import { QUESTIONS, score } from "./classTest";
 import { HERO_CLASSES, type HeroClass } from "./gameRules";
-import { HERO, heroClass } from "./heroClasses";
+import { classLevels, HERO, heroClass } from "./heroClasses";
 import { REQUEST_TIMEOUT_MS } from "./sync";
 import { useGameCall } from "./useGameCall";
 
@@ -39,7 +39,7 @@ export function ClassFlow({ mode, game, username, onDone }: Props) {
   }
 
   return (
-    <FlowView flow={flow} mode={mode} current={heroClass(shown)} played={hasPlayed(shown)} username={username} busy={saving !== null}
+    <FlowView flow={flow} mode={mode} current={heroClass(shown)} played={hasPlayed(shown)} levels={classLevels(shown)} username={username} busy={saving !== null}
               error={errorOn(flow, failedOn, server.error, game)} onFlow={(next) => !saving && setFlow(next)} onChoose={(cls) => void choose(cls)}
               onLeave={() => onDone(null)} />
   );
@@ -50,6 +50,7 @@ type ViewProps = {
   mode: Mode;
   current: HeroClass; // the class they are now; only "switch" shows it
   played: boolean;
+  levels: Partial<Record<HeroClass, number>>; // the level of each class that has been played
   username: string;
   busy: boolean;
   error: string;
@@ -58,7 +59,7 @@ type ViewProps = {
   onLeave: () => void;
 };
 
-export function FlowView({ flow, mode, current, played, username, busy, error, onFlow, onChoose, onLeave }: ViewProps) {
+export function FlowView({ flow, mode, current, played, levels, username, busy, error, onFlow, onChoose, onLeave }: ViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const progress = useId();
 
@@ -130,13 +131,14 @@ export function FlowView({ flow, mode, current, played, username, busy, error, o
           <img src={still} alt={picture(cls)} />
           <div className="flow-words">
             <h1 ref={heading} tabIndex={-1}>{title}</h1>
+            {levels[cls] !== undefined && <p className="flow-level">Level {levels[cls]}</p>}
             <p className="flow-lead">{why}</p>
             <p className="flow-earns">{earns}</p>
             <button className="primary" {...saves(cls)}>{switching && cls === current ? "Stay" : "Be"} {a}</button>
             {failed}
             <p className="flow-note">
-              {switching ? "You keep your level and XP."
-                : played ? "You keep your level and XP, and you can change your class any time from the menu."
+              {switching ? "Each class has its own level. Your other classes keep theirs."
+                : played ? "Each class has its own level, and your knight keeps theirs. You can change your class any time from the menu."
                 : "You can change your class any time from the menu."}
             </p>
           </div>
@@ -148,7 +150,7 @@ export function FlowView({ flow, mode, current, played, username, busy, error, o
               <button key={other} type="button" className="flow-card" onClick={() => onFlow({ ...flow, show: other })}>
                 <img src={HERO[other].still} alt="" />
                 <span className="flow-card-words">
-                  <span className="flow-card-name">{HERO[other].name}{other === marked && <span className="flow-mark">{switching ? "Your class now" : "Your result"}</span>}</span>
+                  <span className="flow-card-name">{HERO[other].name}{levels[other] !== undefined && <span className="flow-level">Level {levels[other]}</span>}{other === marked && <span className="flow-mark">{switching ? "Your class now" : "Your result"}</span>}</span>
                   <span className="flow-card-why">{HERO[other].why}</span>
                 </span>
               </button>
