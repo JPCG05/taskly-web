@@ -1100,7 +1100,11 @@ def rewards_after(conn: sqlite3.Connection, user_id: int, rewards: list[dict] | 
         listed = []
         for r, was in zip(rewards, _match_old_rewards(conn, user_id, old, rewards)):
             area = r.get("area")
-            listed.append({"id": was.get("id") or _new_id(), "level": r["level"], "area": area,
+            # An old version could store two with one id: the second gets its own, or removing one removes both.
+            rid = was.get("id")
+            if not rid or any(x["id"] == rid for x in listed):
+                rid = _new_id()
+            listed.append({"id": rid, "level": r["level"], "area": area,
                            "hero_class": None if area else r.get("hero_class") or (_reward_class(was) if was else now),
                            "text": r["text"], "claimed_on": was.get("claimed_on")})
     else:

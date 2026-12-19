@@ -1259,3 +1259,16 @@ def test_a_reward_unlocks_at_its_own_classs_level(conn, uid):
         _be(conn, uid, now)
         assert [(r["id"], r["hero_class"], r["unlocked"]) for r in game.state(conn, uid, D)["rewards"]] == [
             ("old", "knight", False), ("druid", "druid", True)]
+
+
+def test_two_stored_rewards_sharing_an_id_get_two_ids_and_keep_their_claims(conn, uid):
+    """The version before class levels could store two with one id (same text and level on two areas)."""
+    game.set_area(conn, uid, "Work")
+    game.set_area(conn, uid, "Home")
+    shared = [{"id": "same", "level": 2, "text": "Cake", "area": "Work", "hero_class": None, "claimed_on": "2026-12-01"},
+              {"id": "same", "level": 2, "text": "Cake", "area": "Home", "hero_class": None, "claimed_on": None}]
+    game.update_profile(conn, uid, settings={"rewards": shared})
+    again = game.rewards_after(conn, uid, [{"level": 2, "text": "Cake", "area": "Work"},
+                                           {"level": 2, "text": "Cake", "area": "Home"}], None)
+    assert again[0]["id"] == "same" and again[1]["id"] != "same"
+    assert [r["claimed_on"] for r in again] == ["2026-12-01", None]

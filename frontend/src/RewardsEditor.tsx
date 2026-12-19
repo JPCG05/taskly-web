@@ -3,20 +3,21 @@
 import { X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { Game } from "./api";
-import { HERO_CLASSES } from "./gameRules";
+import { HERO_CLASSES, roman } from "./gameRules";
 import { HERO, heroClass, rewardOf } from "./heroClasses";
-import { newReward, rewardsBody, wholeNumber } from "./questEdit";
+import { newReward, nextLevel, rewardsBody, wholeNumber } from "./questEdit";
 import { Field, Select } from "./QuestFields";
-import { areaLabel } from "./questText";
+import { areaLabel, levelLine } from "./questText";
 import { useGameCall } from "./useGameCall";
 
 const PATH = "/api/game/settings";
 
 export function RewardsEditor({ game, onClose }: { game: Game; onClose: () => void }) {
   const [text, setText] = useState("");
-  const [level, setLevel] = useState(String(game.hero.level + 1));
+  const [typed, setTyped] = useState<string | null>(null); // null: the level follows what "Level of" has picked
   const [of, setOf] = useState<string>(heroClass(game)); // a class's id or an area's
   const server = useGameCall();
+  const level = typed ?? String(nextLevel(game, of));
   const at = wholeNumber(level);
   const options: [string, string][] = [
     ...HERO_CLASSES.map((cls): [string, string] => [cls, HERO[cls].name]),
@@ -26,7 +27,10 @@ export function RewardsEditor({ game, onClose }: { game: Game; onClose: () => vo
   async function add(event: FormEvent) {
     event.preventDefault();
     if (!at) return;
-    if (await server.call("PATCH", PATH, rewardsBody(game.rewards, { add: newReward(text, at, of) }))) setText("");
+    if (await server.call("PATCH", PATH, rewardsBody(game.rewards, { add: newReward(text, at, of) }))) {
+      setText("");
+      setTyped(null);
+    }
   }
 
   return (
@@ -36,8 +40,8 @@ export function RewardsEditor({ game, onClose }: { game: Game; onClose: () => vo
           {game.rewards.map((r) => (
             <li key={r.id} className="picked">
               <span className="choice-title">{r.text}</span>
-              <span className="reward-level">{rewardOf(r, game)}</span>
-              <button type="button" className="delete" aria-label={`remove the reward "${r.text}" (${rewardOf(r, game)})`} disabled={server.busy}
+              <span className="reward-level">{rewardOf(r, game)} · {levelLine(r.level, roman(r.level))}</span>
+              <button type="button" className="delete" aria-label={`remove the reward "${r.text}" (${rewardOf(r, game)}, level ${r.level})`} disabled={server.busy}
                 onClick={() => void server.call("PATCH", PATH, rewardsBody(game.rewards, { remove: r.id }))}>
                 <X aria-hidden="true" />
               </button>
@@ -50,7 +54,7 @@ export function RewardsEditor({ game, onClose }: { game: Game; onClose: () => vo
       </Field>
       <div className="fields">
         <Field label="At level">
-          <input type="number" inputMode="numeric" min={2} max={1000} step={1} value={level} onChange={(e) => setLevel(e.target.value)} />
+          <input type="number" inputMode="numeric" min={2} max={1000} step={1} value={level} onChange={(e) => setTyped(e.target.value)} />
         </Field>
         <Field label="Level of"><Select value={of} options={options} onChange={setOf} /></Field>
       </div>

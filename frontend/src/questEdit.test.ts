@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { DayQuest, Game, GameReward, Task, TaskList, Tracker } from "./api";
 import {
-  bossChoices, closeBody, defaultFate, freeAreas, newReward, presetsLeft, questChoices, rewardsBody, toReport, trackerAreaId, undecided, wholeNumber,
+  bossChoices, closeBody, defaultFate, freeAreas, newReward, nextLevel, presetsLeft, questChoices, rewardsBody, toReport, trackerAreaId, undecided, wholeNumber,
 } from "./questEdit";
 
 const task = (id: string, extra: Partial<Task> = {}) =>
@@ -82,4 +82,16 @@ test("a reward added or removed sends the whole list, without what the server wo
 test("a new reward is for a class or an area", () => {
   expect(newReward(" Cake ", 5, "druid")).toEqual({ level: 5, text: "Cake", area: null, hero_class: "druid" });
   expect(newReward("Cake", 5, "a1")).toEqual({ level: 5, text: "Cake", area: "a1", hero_class: null });
+});
+
+test("a new reward's level starts at the next one of what it is for", () => {
+  const g = game({
+    hero: { level: 4 },
+    classes: [{ class: "druid", xp: 900, level: 7 }, { class: "mage", xp: 0, level: 1 }],
+    areas: [{ id: "a1", name: "Work", level: 3 }],
+  });
+  expect(nextLevel(g, "druid")).toBe(8);
+  expect(nextLevel(g, "a1")).toBe(4);
+  expect(nextLevel(g, "mage")).toBe(2); // no XP yet: level 1
+  expect(nextLevel(game({ hero: { level: 4 } }), "druid")).toBe(5); // a copy from before classes: the hero's
 });

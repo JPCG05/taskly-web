@@ -90,6 +90,13 @@ export function trackerAreaId(tracker: Tracker, areas: GameArea[]): string {
   return areas.find((a) => a.name === tracker.area)?.id ?? "";
 }
 
+// The level a new reward starts at: the next one of what it is for (`of`: a class's id or an area's, as in
+// newReward). A copy from before each class had its level has no `classes`: the hero's.
+export function nextLevel(game: Game, of: string): number {
+  const level = game.classes?.find((c) => c.class === of)?.level ?? game.areas.find((a) => a.id === of)?.level ?? game.hero.level;
+  return level + 1;
+}
+
 export type NewReward = Pick<StoredReward, "level" | "area" | "text"> & { hero_class: HeroClass | null };
 
 // A reward for a class or an area: `of` is a class's id or an area's id (the form's one picker offers both).

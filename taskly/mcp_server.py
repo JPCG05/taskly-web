@@ -164,7 +164,8 @@ class RewardItem(BaseModel):
     level: Annotated[int, Field(ge=2, description="The level (the class's, or the area's) that unlocks it.")]
     area: Annotated[str | None, Field(description="The area's name; leave out for a class's level.")] = None
     hero_class: Annotated[game.HeroClass | None, Field(description=(
-        "The class whose level unlocks it; leave out for the current class's, or with an area."))] = None
+        "The class whose level unlocks it. Leave out to keep the class it had; a new one gets the current "
+        "class's. Not with an area."))] = None
     text: Annotated[str, Field(min_length=1, max_length=200, description="The treat, in a few words.")]
 
 
@@ -752,7 +753,8 @@ def build(settings: Settings) -> MCPServer:
             "same text, level and area (or class) as an old one keeps its claim. [] removes them all. "
             "Leave out to keep."))] = None,
         claim_reward: Annotated[str | None, Field(description=(
-            "A reward's id or text: marks it claimed today. It must be unlocked."))] = None,
+            "A reward's id or text: marks it claimed today. It must be unlocked. When two rewards share a "
+            "text, its id says which."))] = None,
         today: Annotated[DueDate | None, Field(description=GAME_TODAY_HELP)] = None,
     ) -> dict:
         """Call only after the user approved the change. Changes the game's settings; leave out what stays.
