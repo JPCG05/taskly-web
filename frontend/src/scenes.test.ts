@@ -1,12 +1,13 @@
 import type { Object3D, Points, Sprite } from "three";
 import { beforeAll, expect, test, vi } from "vitest";
+import { buildArcherScene } from "./archerScene";
 import type { BuildScene } from "./classScene";
 import type { HeroClass } from "./gameRules";
 import { buildKnightScene } from "./knightCamp";
 import { buildMageScene } from "./mageScene";
 
 // Every class's scene, built without a browser. A new one goes in this list.
-const SCENES: [HeroClass, BuildScene][] = [["knight", buildKnightScene], ["mage", buildMageScene]];
+const SCENES: [HeroClass, BuildScene][] = [["knight", buildKnightScene], ["mage", buildMageScene], ["archer", buildArcherScene]];
 
 beforeAll(() => {
   // glowTexture draws on a canvas, and does without where there is no 2D context.
