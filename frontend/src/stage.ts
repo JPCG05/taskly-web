@@ -133,7 +133,8 @@ export function createStage() {
 
   const gear: { o: Object3D; min: number; max: number }[] = [];
   const anim: Animate[] = [];
-  const reg = <T extends Object3D>(o: T, min: number, max = 99): T => {
+  // Shown from a level, to another if given. Without one it stays for good (the prototypes stopped at 99).
+  const reg = <T extends Object3D>(o: T, min: number, max = Infinity): T => {
     gear.push({ o, min, max });
     return o;
   };

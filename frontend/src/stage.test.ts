@@ -56,6 +56,18 @@ test("what never moves is merged by kind of material, and what moves or comes wi
   expect(gear.visible).toBe(true);
 });
 
+test("gear without an upper level stays at every level above its own; with one, it goes", () => {
+  const stage = createStage();
+  const { scene, group, reg } = stage;
+  const kept = reg(group(scene), 5), outgrown = reg(group(scene), 1, 49);
+  const built = finish(stage, { dress: () => {}, onPose: () => {} });
+  const shown = [4, 49, 50, 99, 100, 120].map((level) => {
+    built.setLevel(level);
+    return [kept.visible, outgrown.visible];
+  });
+  expect(shown).toEqual([[false, true], [true, true], [true, false], [true, false], [true, false], [true, false]]);
+});
+
 test("a thing only a celebration moves stays itself", () => {
   const stage = createStage();
   const { scene, mat, box, state, anim } = stage;

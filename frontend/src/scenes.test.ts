@@ -1,4 +1,4 @@
-import type { Object3D } from "three";
+import type { Object3D, Points } from "three";
 import { beforeAll, expect, test, vi } from "vitest";
 import type { BuildScene } from "./classScene";
 import type { HeroClass } from "./gameRules";
@@ -33,13 +33,33 @@ test.each(SCENES)("%s: every fifth level shows something new", (_, build) => {
   }
 });
 
+test.each(SCENES)("%s: what level 50 shows stays", (_, build) => {
+  const built = build();
+  built.setLevel(50);
+  const shown = visibleIds(built.scene);
+  built.setLevel(120); // levels have no end
+  expect(visibleIds(built.scene)).toBe(shown);
+});
+
+// Objects whose place, or whose points' places, aren't numbers. Matrices are made anew first.
+function nowhere(scene: Object3D): string[] {
+  const lost: string[] = [];
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
+    const points = (o as Points).isPoints ? (o as Points).geometry.attributes.position.array : [];
+    if (!o.matrixWorld.elements.every(Number.isFinite) || !Array.from(points).every(Number.isFinite)) lost.push(`${o.type} ${o.id}`);
+  });
+  return lost;
+}
+
 test.each(SCENES)("%s: nothing is ever placed nowhere", (_, build) => {
   const built = build();
   built.setLevel(50);
   for (const pose of ["rest", "cheer", "stand", "victory"] as const) {
     built.setPose(pose);
-    for (let i = 0; i < 90; i++) built.animate({ t: i / 20, dt: 0.05, since: i / 20, fire: "roaring", boost: 1.4 });
-    built.scene.updateMatrixWorld(true);
-    built.scene.traverse((o) => expect(o.matrixWorld.elements.every(Number.isFinite)).toBe(true));
+    for (let i = 0; i < 90; i++) {
+      built.animate({ t: i / 20, dt: 0.05, since: i / 20, fire: "roaring", boost: 1.4 });
+      expect(nowhere(built.scene), `${pose}, frame ${i}`).toEqual([]);
+    }
   }
 });
