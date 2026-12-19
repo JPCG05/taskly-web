@@ -12,8 +12,7 @@ import { sync } from "./device";
 import { localDay } from "./due";
 import { roman, SHIELDS_MAX } from "./gameRules";
 import { GameSettingsForm } from "./GameSettingsForm";
-import { alsoPlayed, HERO, heroClass } from "./heroClasses";
-import { areaLabel } from "./QuestFields";
+import { alsoPlayed, HERO, heroClass, rewardOf } from "./heroClasses";
 import { levelLine } from "./questText";
 import { RewardsEditor } from "./RewardsEditor";
 import { Meter } from "./TaskChecklist";
@@ -117,8 +116,6 @@ function RewardRow({ reward, game, online }: { reward: GameReward; game: Game; o
   const [claiming, setClaiming] = useState(false);
   const [claimed, setClaimed] = useState(false); // until the next download brings claimed_on
   const [error, setError] = useState("");
-  const area = reward.area ? game.areas.find((a) => a.id === reward.area || a.name.toLowerCase() === reward.area!.toLowerCase()) : undefined;
-  const where = reward.area ? (area ? areaLabel(area) : "An area") : "Hero";
 
   async function claim() {
     setClaiming(true);
@@ -142,7 +139,7 @@ function RewardRow({ reward, game, online }: { reward: GameReward; game: Game; o
         {!reward.unlocked && <Lock size={13} aria-label="locked" />}
         {reward.text}
       </span>
-      <span className="reward-level">{where} · {levelLine(reward.level, roman(reward.level))}</span>
+      <span className="reward-level">{rewardOf(reward, game)} · {levelLine(reward.level, roman(reward.level))}</span>
       {done ? (
         <span className="chip chip-done">{reward.claimed_on ? `Claimed ${reward.claimed_on}` : "Claimed"}</span>
       ) : reward.unlocked ? (

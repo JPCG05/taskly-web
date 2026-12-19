@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Game } from "./api";
-import { alsoPlayed, classLevels, HERO, heroClass } from "./heroClasses";
+import type { Game, StoredReward } from "./api";
+import { alsoPlayed, classLevels, HERO, heroClass, rewardOf } from "./heroClasses";
 import { HERO_CLASSES } from "./gameRules";
 
 const withClass = (hero_class: unknown): Game => ({ settings: { hero_class } }) as unknown as Game;
@@ -29,6 +29,17 @@ test("the other classes played are named with their levels", () => {
   expect(alsoPlayed(played("druid", { knight: [95, 3], mage: [40, 2], druid: [0, 1] }))).toBe("Also: Knight, level 3 · Mage, level 2");
   expect(alsoPlayed(played("knight", { knight: [95, 3], mage: [0, 1] }))).toBe("");
   expect(alsoPlayed({ settings: {} } as unknown as Game)).toBe("");
+});
+
+test("a reward says whose level it waits for", () => {
+  const game = { areas: [{ id: "a1", name: "Work", emoji: "💼" }] } as unknown as Game;
+  const of = (extra: object) => rewardOf({ id: "r", level: 5, area: null, text: "Cake", claimed_on: null, ...extra } as StoredReward, game);
+  expect(of({ hero_class: "druid" })).toBe("Druid");
+  expect(of({ area: "a1" })).toBe("💼 Work");
+  expect(of({ area: "work" })).toBe("💼 Work");
+  expect(of({ area: "gone" })).toBe("An area");
+  expect(of({})).toBe("Knight"); // a copy from before
+  expect(of({ hero_class: "bard" })).toBe("Knight");
 });
 
 test("every class has its words", () => {

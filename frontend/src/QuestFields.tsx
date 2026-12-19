@@ -4,9 +4,10 @@ import { ChevronDown } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { GameArea, TaskList } from "./api";
 import type { Choice } from "./questEdit";
+import { areaLabel } from "./questText";
 import type { GameCall } from "./useGameCall";
 
-export const areaLabel = (area: Pick<GameArea, "name" | "emoji">) => `${area.emoji ? `${area.emoji} ` : ""}${area.name}`;
+export { areaLabel }; // it lives in questText.ts, which stays free of React; the forms still import it from here
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field"><span className="field-label">{label}</span>{children}</label>;

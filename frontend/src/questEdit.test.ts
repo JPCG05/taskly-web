@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { DayQuest, Game, GameReward, Task, TaskList, Tracker } from "./api";
 import {
-  bossChoices, closeBody, defaultFate, freeAreas, presetsLeft, questChoices, rewardsBody, toReport, trackerAreaId, undecided, wholeNumber,
+  bossChoices, closeBody, defaultFate, freeAreas, newReward, presetsLeft, questChoices, rewardsBody, toReport, trackerAreaId, undecided, wholeNumber,
 } from "./questEdit";
 
 const task = (id: string, extra: Partial<Task> = {}) =>
@@ -70,9 +70,16 @@ test("a tracker's area is found by its name", () => {
 
 test("a reward added or removed sends the whole list, without what the server works out", () => {
   const rewards: GameReward[] = [
-    { id: "1", level: 2, area: null, text: "Game", claimed_on: "2026-12-10", unlocked: true },
+    { id: "1", level: 2, area: null, hero_class: "druid", text: "Game", claimed_on: "2026-12-10", unlocked: true },
     { id: "2", level: 5, area: "Work", text: "Trip", claimed_on: null, unlocked: false },
   ];
-  expect(rewardsBody(rewards, { remove: "1" })).toEqual({ rewards: [{ level: 5, area: "Work", text: "Trip" }] });
-  expect(rewardsBody(rewards, { add: { level: 3, area: null, text: "Cake" } }).rewards.map((r) => r.text)).toEqual(["Game", "Trip", "Cake"]);
+  // Each kept reward sends its own class back (none from a copy before classes: null), or the server loses its claim.
+  expect(rewardsBody(rewards, { remove: "2" })).toEqual({ rewards: [{ level: 2, area: null, text: "Game", hero_class: "druid" }] });
+  expect(rewardsBody(rewards, { remove: "1" })).toEqual({ rewards: [{ level: 5, area: "Work", text: "Trip", hero_class: null }] });
+  expect(rewardsBody(rewards, { add: newReward("Cake", 3, "knight") }).rewards.map((r) => r.text)).toEqual(["Game", "Trip", "Cake"]);
+});
+
+test("a new reward is for a class or an area", () => {
+  expect(newReward(" Cake ", 5, "druid")).toEqual({ level: 5, text: "Cake", area: null, hero_class: "druid" });
+  expect(newReward("Cake", 5, "a1")).toEqual({ level: 5, text: "Cake", area: "a1", hero_class: null });
 });

@@ -1,6 +1,7 @@
 // The classes' words (spec 2026-12-18-hero-classes-design.md). The camps' chapters and props are in gameRules.ts.
-import type { Game } from "./api";
+import type { Game, StoredReward } from "./api";
 import { HERO_CLASSES, type HeroClass } from "./gameRules";
+import { areaLabel } from "./questText";
 
 export const HERO: Record<HeroClass, { name: string; a: string; why: string; earns: string; place: string; still: string }> = {
   knight: {
@@ -48,7 +49,10 @@ export const HERO: Record<HeroClass, { name: string; a: string; why: string; ear
 // The class a copy of the game shows: the stored one; the knight when none is chosen (null), when the copy is from
 // before classes (no field) or from a newer server with a class this page doesn't know.
 export function heroClass(game: Game): HeroClass {
-  const stored: unknown = game.settings?.hero_class;
+  return knownClass(game.settings?.hero_class);
+}
+
+function knownClass(stored: unknown): HeroClass {
   return (HERO_CLASSES as readonly unknown[]).includes(stored) ? (stored as HeroClass) : "knight";
 }
 
@@ -60,6 +64,14 @@ export function classLevels(game: Game): Partial<Record<HeroClass, number>> {
     if (row && row.xp > 0) levels[cls] = row.level;
   }
   return levels;
+}
+
+// Whose level a reward waits for, in words: its area ("💼 Work", "An area" if it's gone since) or its class
+// (the knight when the copy is from before classes, or the class is one this page doesn't know).
+export function rewardOf(reward: StoredReward, game: Game): string {
+  if (!reward.area) return HERO[knownClass(reward.hero_class)].name;
+  const area = game.areas.find((a) => a.id === reward.area || a.name.toLowerCase() === reward.area!.toLowerCase());
+  return area ? areaLabel(area) : "An area";
 }
 
 // "Also: Knight, level 3 · Mage, level 2": the other classes played, in the classes' order; "" when there are none.

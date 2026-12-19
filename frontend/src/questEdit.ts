@@ -3,6 +3,7 @@
 // TrackerForm, AreasEditor, EncounterForm, RewardsEditor and GameSettingsForm.
 import type { Game, GameArea, GameReward, StoredReward, Task, TaskList, Tracker } from "./api";
 import { addDays } from "./due";
+import { HERO_CLASSES, type HeroClass } from "./gameRules";
 import { searchTasks } from "./search";
 
 export const AREA_PRESETS: { emoji: string; name: string }[] = [
@@ -89,10 +90,18 @@ export function trackerAreaId(tracker: Tracker, areas: GameArea[]): string {
   return areas.find((a) => a.name === tracker.area)?.id ?? "";
 }
 
-type NewReward = Pick<StoredReward, "level" | "area" | "text">;
+export type NewReward = Pick<StoredReward, "level" | "area" | "text"> & { hero_class: HeroClass | null };
 
-// All the rewards as the server takes them: it replaces the list, and keeps the claims of the ones that stay.
+// A reward for a class or an area: `of` is a class's id or an area's id (the form's one picker offers both).
+export function newReward(text: string, level: number, of: string): NewReward {
+  const cls = HERO_CLASSES.find((c) => c === of);
+  return { level, text: text.trim(), area: cls ? null : of, hero_class: cls ?? null };
+}
+
+// All the rewards as the server takes them: it replaces the list, and keeps a reward's id and claim only when its
+// text, level and class (or area) are the same, so each kept one sends its own class back (null: an area's, or a
+// copy from before classes).
 export function rewardsBody(rewards: GameReward[], change: { remove?: string; add?: NewReward }): { rewards: NewReward[] } {
-  const kept = rewards.filter((r) => r.id !== change.remove).map(({ level, area, text }) => ({ level, area, text }));
+  const kept = rewards.filter((r) => r.id !== change.remove).map(({ level, area, text, hero_class }) => ({ level, area, text, hero_class: hero_class ?? null }));
   return { rewards: change.add ? [...kept, change.add] : kept };
 }

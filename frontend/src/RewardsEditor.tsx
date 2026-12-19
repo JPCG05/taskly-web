@@ -1,10 +1,13 @@
-// Your own rewards: a treat at a level, the hero's or an area's. The server takes the whole list each time
+// Your own rewards: a treat at a level, of a class or of an area. The server takes the whole list each time
 // (questEdit.rewardsBody) and keeps the claims of the ones that stay. It needs a connection.
 import { X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { Game } from "./api";
-import { rewardsBody, wholeNumber } from "./questEdit";
-import { areaOptions, Field, Select } from "./QuestFields";
+import { HERO_CLASSES } from "./gameRules";
+import { HERO, heroClass, rewardOf } from "./heroClasses";
+import { newReward, rewardsBody, wholeNumber } from "./questEdit";
+import { Field, Select } from "./QuestFields";
+import { areaLabel } from "./questText";
 import { useGameCall } from "./useGameCall";
 
 const PATH = "/api/game/settings";
@@ -12,15 +15,18 @@ const PATH = "/api/game/settings";
 export function RewardsEditor({ game, onClose }: { game: Game; onClose: () => void }) {
   const [text, setText] = useState("");
   const [level, setLevel] = useState(String(game.hero.level + 1));
-  const [area, setArea] = useState("");
+  const [of, setOf] = useState<string>(heroClass(game)); // a class's id or an area's
   const server = useGameCall();
   const at = wholeNumber(level);
+  const options: [string, string][] = [
+    ...HERO_CLASSES.map((cls): [string, string] => [cls, HERO[cls].name]),
+    ...game.areas.map((a): [string, string] => [a.id, areaLabel(a)]),
+  ];
 
   async function add(event: FormEvent) {
     event.preventDefault();
     if (!at) return;
-    const reward = { level: at, area: area || null, text: text.trim() };
-    if (await server.call("PATCH", PATH, rewardsBody(game.rewards, { add: reward }))) setText("");
+    if (await server.call("PATCH", PATH, rewardsBody(game.rewards, { add: newReward(text, at, of) }))) setText("");
   }
 
   return (
@@ -30,7 +36,8 @@ export function RewardsEditor({ game, onClose }: { game: Game; onClose: () => vo
           {game.rewards.map((r) => (
             <li key={r.id} className="picked">
               <span className="choice-title">{r.text}</span>
-              <button type="button" className="delete" aria-label={`remove the reward "${r.text}"`} disabled={server.busy}
+              <span className="reward-level">{rewardOf(r, game)}</span>
+              <button type="button" className="delete" aria-label={`remove the reward "${r.text}" (${rewardOf(r, game)})`} disabled={server.busy}
                 onClick={() => void server.call("PATCH", PATH, rewardsBody(game.rewards, { remove: r.id }))}>
                 <X aria-hidden="true" />
               </button>
@@ -45,7 +52,7 @@ export function RewardsEditor({ game, onClose }: { game: Game; onClose: () => vo
         <Field label="At level">
           <input type="number" inputMode="numeric" min={2} max={1000} step={1} value={level} onChange={(e) => setLevel(e.target.value)} />
         </Field>
-        {game.areas.length > 0 && <Field label="Level of"><Select value={area} options={areaOptions(game.areas, "The hero")} onChange={setArea} /></Field>}
+        <Field label="Level of"><Select value={of} options={options} onChange={setOf} /></Field>
       </div>
       {server.error && <p className="error" role="alert">{server.error}</p>}
       <div className="form-actions">

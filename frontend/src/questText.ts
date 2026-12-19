@@ -1,8 +1,11 @@
 // The Quest screen's words, pure. There is no "x of N left" anywhere: a day is cleared, in
 // progress or rested, never counted down.
-import type { Tracker } from "./api";
+import type { GameArea, Tracker } from "./api";
 import type { Verdict } from "./gameRules";
 import { isWebAddress } from "./notes";
+
+// "💼 Work": an area's name with its emoji, when it has one.
+export const areaLabel = (area: Pick<GameArea, "name" | "emoji">) => `${area.emoji ? `${area.emoji} ` : ""}${area.name}`;
 
 // An encounter's link, by the notes' rule (notes.ts): http or https only, so an encounter can't make a
 // javascript: link. Anything else gets no link.

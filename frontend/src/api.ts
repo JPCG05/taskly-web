@@ -26,7 +26,9 @@ export type Me = { username: string };
 export type Level = { level: number; into: number; need: number };
 export type ClassLevel = Level & { class: HeroClass; xp: number; roman: string }; // each class has its own XP and level
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
-export type StoredReward = { id: string; level: number; area: string | null; text: string; claimed_on: string | null };
+// A reward waits for a level of a class (hero_class) or of an area (area), never both. hero_class is missing in a
+// copy from before classes (the knight's then).
+export type StoredReward = { id: string; level: number; area: string | null; hero_class?: HeroClass | null; text: string; claimed_on: string | null };
 export type GameReward = StoredReward & { unlocked: boolean }; // state.rewards adds whether its level is reached
 export type GameSettings = {
   nudges: "off" | "light" | "normal" | "eager";
