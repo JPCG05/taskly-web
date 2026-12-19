@@ -21,6 +21,7 @@ export type Animate = (t: number, dt: number) => void;
 export type FireLook = {
   y: number; light: number; power: number; pool: string; poolY?: number; poolSize: number; poolAlpha: number;
   coal: number; flames: readonly number[]; ember: number;
+  bias?: number; // of its shadows; the prototypes' -0.004 when left out
 };
 export type Look = {
   tunic: Solid; sleeve: Solid; cuff?: Solid; skin: Solid; belt: Solid; buckle: Solid;
@@ -180,7 +181,7 @@ export function createStage() {
     const light = put(scene, new PointLight(o.light, power, 24, 1.7), 0, o.y + 0.82, 0);
     light.castShadow = true;
     light.shadow.mapSize.set(1024, 1024);
-    light.shadow.bias = -0.002; // r149's -0.004 at the walls: three now counts it in perspective depth, so it grows with the distance
+    light.shadow.bias = o.bias ?? -0.004;
     light.shadow.radius = 4;
     const poolLook = unlit(0xffffff, { map: glowTex(o.pool, 0.75), transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false });
     const pool = put(scene, new Mesh(new PlaneGeometry(1, 1), poolLook), 0, o.poolY ?? 0.02, 0, -PI / 2);

@@ -55,7 +55,7 @@ function createThings({ mat, steel, unlit, group, put, box, cyl, torus, path, ha
   const oak = mat(0x5b3822), darkOak = mat(0x452918), page = mat(0xe6d7b4), brass = steel(0xd0a24c), iron = steel(0x3a3a44);
   const crystal = unlit(0x8fe6ff);
 
-  // ---------- books ----------
+  // ---------- a book: shut, open, on the wing ----------
 
   const tome = (p: Object3D, w: number, h: number, d: number, hex: number, x: number, y: number, z: number, ry: number) => {
     const g = group(p, x, y, z, 0, ry, 0), cover = mat(hex);
@@ -191,6 +191,7 @@ function addOutside({ scene, unlit, box, cyl, cone }: Stage) {
   box(scene, 3.4, 2.4, 0.5, school, 3.9, 0, -30.1);
 }
 
+// Bookcases, and the ladder to their upper shelves.
 function addBookcases({ scene, mat, group, box, many }: Stage, rnd: () => number, pick: (from: readonly number[]) => number) {
   const books: Item[] = [], boards: Item[] = [], wood = [0x38262a, 0x2e2024, 0x291c20];
   const bookcase = (x: number, w: number) => {
@@ -235,6 +236,7 @@ function addHearth({ scene, mat, steel, cyl, torus, makeFire }: Stage, { brass }
   makeFire({
     y: 0.38, light: 0xff9245, power: 4.3, pool: "255,150,80", poolY: 0.05, poolSize: 6.6, poolAlpha: 0.5, coal: 0xff6a20,
     flames: [0xe8502a, 0xff9436, 0xfff0b0, 0xf06a2a, 0xff9a3c], ember: 0xffc070,
+    bias: -0.002, // three now lets it grow with the distance: at -0.004 the window's frame, near the wall, lost its shadow
   });
 }
 
