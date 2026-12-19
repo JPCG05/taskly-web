@@ -25,6 +25,7 @@ import { TodayScreen } from "./TodayScreen";
 import { useLocal } from "./useLocal";
 import { keepCounts, pick } from "./timer";
 import { useTimer } from "./useTimer";
+import { within } from "./useGameCall";
 import { useWide } from "./useWide";
 import { applyQueue } from "./view";
 
@@ -42,7 +43,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   const [choosing, setChoosing] = useState<"test" | "switch" | null>(null); // the class test, or changing class
   const asked = useRef(false); // the test opens once per page load, even if the copy of the game stays behind
   const typed = useRef(false);
-  const [leftAt, setLeftAt] = useState<number | null>(null); // where the page was scrolled when "Change class" was tapped
+  const [leftAt, setLeftAt] = useState<number | null>(null); // where the page was scrolled when the class test took its place
   const [joined, setJoined] = useState<HeroClass>(); // the class just chosen, until the Quest has celebrated it
 
   useEffect(() => {
@@ -69,10 +70,11 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     const held = { asked: asked.current, typed: typed.current, open: searching || choosing !== null };
     if (!local || !asksForClass(local.game, local.sync.connection, openedAt, held)) return;
     asked.current = true;
+    setLeftAt(window.scrollY);
     setChoosing("test");
   }, [local]);
 
-  // Back from changing class with nothing changed: to where the page was.
+  // Back from it with no class chosen: to where the page was.
   useLayoutEffect(() => {
     if (choosing || leftAt === null) return;
     window.scrollTo(0, leftAt);
@@ -118,9 +120,10 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   }
 
   async function chosen(cls: HeroClass | null) {
+    asked.current = true; // from the menu too: no test after it, whatever the copy of the game says
     if (cls) {
-      asked.current = true; // from the menu too: the copy of the game may not have it yet
-      await reload(); // or the Quest would open on the old class's scene for a moment
+      // Or the Quest would open on the old class's scene for a moment. If the copy can't be read, it does.
+      await within(reload(), AbortSignal.timeout(2000)).catch(() => {});
       setLeftAt(null);
       setJoined(cls);
       show("quest"); // from its top, where the new character celebrates

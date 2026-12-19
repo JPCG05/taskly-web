@@ -23,7 +23,7 @@ const NOTES: Record<number, string> = {
 };
 
 // A request that hangs would freeze syncing and logging out; a timeout counts as a network failure.
-const REQUEST_TIMEOUT_MS = 20_000;
+export const REQUEST_TIMEOUT_MS = 20_000;
 
 export function createSync(
   store: Store,

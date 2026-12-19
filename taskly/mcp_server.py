@@ -500,7 +500,7 @@ def build(settings: Settings) -> MCPServer:
             lists.delete_list(conn, list_id)
         return {"deleted": {"id": view["id"], "name": view["name"], "members": view["members"], "tasks": count}}
 
-    @server.resource(mcp_app.KNIGHT_URI, name="knight", title="Your knight", mime_type=mcp_app.KNIGHT_MIME,
+    @server.resource(mcp_app.KNIGHT_URI, name="knight", title="Your hero", mime_type=mcp_app.KNIGHT_MIME,
                      meta=mcp_app.KNIGHT_META)
     def knight_view() -> str:
         return mcp_app.knight_html(settings.static_dir)

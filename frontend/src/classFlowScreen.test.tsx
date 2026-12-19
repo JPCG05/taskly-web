@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { answer, back, begin, intro, pick, type Flow } from "./classFlow";
-import { FlowView } from "./ClassFlowScreen";
+import { FlowView, SaveFailed } from "./ClassFlowScreen";
 import { HERO_CLASSES, type HeroClass } from "./gameRules";
 import { HERO } from "./heroClasses";
 
@@ -12,7 +12,7 @@ type Props = ComponentProps<typeof FlowView>;
 
 function draw(flow: Flow, extra: Partial<Props> = {}): string {
   const html = renderToStaticMarkup(
-    <FlowView flow={flow} mode="test" current="knight" played={false} username="maria" busy={false} error="" onFlow={() => {}} onChoose={() => {}} {...extra} />,
+    <FlowView flow={flow} mode="test" current="knight" played={false} username="maria" busy={false} error="" onFlow={() => {}} onChoose={() => {}} onLeave={() => {}} {...extra} />,
   );
   expect(html.toLowerCase()).not.toContain("last word");
   expect(html.match(/<h1/g)).toHaveLength(1);
@@ -118,9 +118,21 @@ test("changing to another class marks the current one", () => {
 test("a failed save says why, next to a button that still works", () => {
   for (const flow of [result("archer"), intro]) {
     const html = draw(flow, { played: true, error: "Couldn't reach the server." });
-    expect(html).toMatch(/<\/button>[^/]*(<\/div>)?<p[^>]*role="alert"[^>]*>Couldn&#x27;t reach the server\.<\/p>/);
+    expect(html).toMatch(/<\/button>(<\/div>)?<div class="flow-failed"><p[^>]*role="alert"[^>]*>Couldn&#x27;t reach the server\.<\/p><button[^>]*>Not now<\/button>/);
     expect(html).not.toContain("disabled");
   }
   expect(draw(result("archer"))).not.toContain('role="alert"');
   expect(draw(result("archer"), { busy: true })).toMatch(/aria-disabled="true"[^>]*>Be an archer</);
+});
+
+test("Not now is there only after a failed save, and leaves", () => {
+  for (const [flow, mode] of [[intro, "test"], [result("archer"), "test"], [pick("knight"), "test"], [pick("druid"), "switch"]] as const) {
+    expect(draw(flow, { mode, played: true })).not.toContain("Not now");
+    expect(draw(flow, { mode, played: true, busy: true })).not.toContain("Not now");
+    expect(times(draw(flow, { mode, played: true, error: "No." }), "Not now")).toBe(1);
+  }
+  const onLeave = vi.fn();
+  const [, notNow] = SaveFailed({ error: "No.", onLeave }).props.children;
+  notNow.props.onClick();
+  expect(onLeave).toHaveBeenCalledOnce();
 });

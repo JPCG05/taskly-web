@@ -109,11 +109,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+// signal: gives up when it aborts; without one the request waits as long as the browser does.
+export async function api<T = unknown>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    ...(signal && { signal }),
   });
   if (!response.ok) {
     const detail = await response.json().then((json) => json?.detail, () => undefined);

@@ -105,6 +105,7 @@ Question 6 gave mage 2, which becomes 3: mage wins with 6.
 | Changing, the current class | "You’re an archer." · [Stay an archer] · "Switch to another class" |
 | Changing, another class | "Be a druid?" · [Be a druid]; the current one's card says "Your class now" |
 | Under the button | Has played: "You keep your level and XP, and you can change your class any time from the menu." New: "You can change your class any time from the menu." Changing: "You keep your level and XP." |
+| After a save that failed | the reason · [Not now] |
 | On the scene after choosing | a gold chip for 2.5 s: "You’re an archer" |
 | Character card | "Class Archer" |
 

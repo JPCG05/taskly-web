@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Game } from "./api";
-import { answer, ASK_WITHIN_MS, asksForClass, back, begin, changesClass, chosenElsewhere, type Flow, hasPlayed, intro, pick } from "./classFlow";
+import { answer, ASK_WITHIN_MS, asksForClass, back, begin, changesClass, chosenElsewhere, errorOn, type Flow, hasPlayed, intro, pick } from "./classFlow";
 import type { StoredGame } from "./store";
 
 const opened = Date.parse("2026-12-18T20:00:00.000Z");
@@ -86,4 +86,21 @@ test("Back keeps the answers, and answering again replaces one", () => {
 
 test("picking without the test gives no answers", () => {
   expect(pick("archer")).toMatchObject({ step: "pick", given: [], show: "archer" });
+});
+
+test("a failed save's reason shows where it failed, and goes when the step or the class shown changes", () => {
+  const why = "Couldn't reach the server.";
+  const done = given("druid", "druid", "druid", "druid", "druid", "druid");
+  expect(errorOn(done, done, why, game(null))).toBe(why);
+  expect(errorOn(done, null, why, game(null))).toBe("");
+  expect(errorOn(done, done, "", game(null))).toBe(""); // the next save has begun
+  expect(errorOn({ ...done, show: "mage" }, done, why, game(null))).toBe("");
+  const start = { ...intro };
+  expect(errorOn(start, start, why, game(null))).toBe(why);
+  expect(errorOn(begin(), start, why, game(null))).toBe("");
+  expect(errorOn(back(begin()), start, why, game(null))).toBe("");
+  // It did reach the server, and only the answer was lost: they are a druid now.
+  const other = pick("druid");
+  expect(errorOn(other, other, why, game("archer"))).toBe(why);
+  expect(errorOn(other, other, why, game("druid"))).toBe("");
 });

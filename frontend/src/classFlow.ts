@@ -35,6 +35,12 @@ export function changesClass(game: Game, cls: HeroClass): boolean {
   return game.settings?.hero_class === null || cls !== heroClass(game);
 }
 
+// Why the last save failed, on the step it failed on and nowhere else: each step, and each class looked at, is
+// another Flow. It goes too once the game has that class: the save did arrive, and only its answer was lost.
+export function errorOn(flow: Flow, failedOn: Flow | null, error: string, game: Game): string {
+  return flow === failedOn && changesClass(game, flow.show) ? error : "";
+}
+
 export const hasPlayed = (game: Game): boolean => game.hero.xp > 0 || game.areas.length > 0;
 
 // given: the answer to each question so far, by its 2-point class. show: the class on the last step.

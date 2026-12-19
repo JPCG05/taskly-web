@@ -397,7 +397,7 @@ Claude and Duet.
 
 ### The camp
 
-The hero sits by a fire at night, drawn with three.js from simple shapes (no model
+The hero sits by a fire, at night (the druid at daybreak), drawn with three.js from simple shapes (no model
 files, nothing fetched). The scene grows every 5 levels, and what came before stays. Each class has its
 own chapter names and props (the lists are in `taskly/game_rules.py`); the knight's camp:
 
@@ -476,8 +476,8 @@ frontend/
     KnightScene.tsx, celebrations.ts   the hero's scene, for any class: the component (lazy load, reduced motion, picture fallback) and what is celebrated
     heroClasses.ts, classTest.ts, classFlow.ts, ClassFlowScreen.tsx   the classes (words, pictures), the test's questions and scoring, when the test opens and its steps, and its screens (also "Change class")
     knightWorld.ts, classScene.ts, scenes.ts   the three.js renderer, camera and loop; what a class's scene gives it; which scene file each class loads
-    knightCamp.ts, campScene.ts, campKnight.ts, campKit.ts   the knight's three.js scene and the kit it is made with
-    stage.ts, mageScene.ts, archerScene.ts, druidScene.ts, necromancerScene.ts   the four other classes' scenes and what they share (with the files above, the only importers of three)
+    knightCamp.ts, campScene.ts, campKnight.ts, campKit.ts   the knight's three.js scene and the kit it is made with (knightCamp.ts takes only types from three)
+    stage.ts, mageScene.ts, archerScene.ts, druidScene.ts, necromancerScene.ts   the four other classes' scenes and what they share (with knightWorld.ts, campScene.ts, campKnight.ts and campKit.ts, the only importers of three)
     pickList.ts, screen.ts   which list and which screen are open
     messages.ts   the text shown for API errors
   public/       the icon (icon.svg) and the PNGs made from it (`npm --prefix frontend run icons`), and classes/, a picture of each class at level 1

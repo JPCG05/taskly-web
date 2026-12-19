@@ -25,7 +25,7 @@ type Props = {
   onSearch: () => void;
   onChangeClass?: () => void; // left out when the game isn't here yet, or is from before classes
   onLogout: () => void;
-  focusMenu: boolean; // as it appears: back from changing class, which began in the menu
+  focusMenu: boolean; // as it appears: back from the class test or from changing class, which is in the menu
 };
 
 export function Header({ username, screen, searching, online, onScreen, onSearch, onChangeClass, onLogout, focusMenu }: Props) {

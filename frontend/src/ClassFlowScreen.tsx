@@ -4,10 +4,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Game } from "./api";
 import { Avatar, Wordmark } from "./Chrome";
-import { answer, back, begin, changesClass, chosenElsewhere, type Flow, hasPlayed, intro, pick } from "./classFlow";
+import { answer, back, begin, changesClass, chosenElsewhere, errorOn, type Flow, hasPlayed, intro, pick } from "./classFlow";
 import { QUESTIONS, score } from "./classTest";
 import { HERO_CLASSES, type HeroClass } from "./gameRules";
 import { HERO, heroClass } from "./heroClasses";
+import { REQUEST_TIMEOUT_MS } from "./sync";
 import { useGameCall } from "./useGameCall";
 
 type Mode = "test" | "switch";
@@ -18,7 +19,8 @@ export function ClassFlow({ mode, game, username, onDone }: Props) {
   // The game as it was when a save began. It is what's drawn until the save ends: the sync inside it already
   // brings the new class, and "You’re a druid" mustn't flash by before onDone.
   const [saving, setSaving] = useState<Game | null>(null);
-  const server = useGameCall();
+  const [failedOn, setFailedOn] = useState<Flow | null>(null);
+  const server = useGameCall(REQUEST_TIMEOUT_MS); // this page has no other way out while it saves
   const shown = saving ?? game;
 
   const elsewhere = mode === "test" && chosenElsewhere(game, saving !== null);
@@ -31,13 +33,15 @@ export function ClassFlow({ mode, game, username, onDone }: Props) {
     if (!changesClass(game, cls)) return onDone(null);
     setSaving(game);
     const saved = await server.call("PATCH", "/api/game/settings", { settings: { hero_class: cls } });
-    if (saved !== undefined) onDone(cls);
-    else setSaving(null);
+    if (saved !== undefined) return onDone(cls);
+    setFailedOn(flow);
+    setSaving(null);
   }
 
   return (
     <FlowView flow={flow} mode={mode} current={heroClass(shown)} played={hasPlayed(shown)} username={username} busy={saving !== null}
-              error={server.error} onFlow={(next) => !saving && setFlow(next)} onChoose={(cls) => void choose(cls)} />
+              error={errorOn(flow, failedOn, server.error, game)} onFlow={(next) => !saving && setFlow(next)} onChoose={(cls) => void choose(cls)}
+              onLeave={() => onDone(null)} />
   );
 }
 
@@ -51,9 +55,10 @@ type ViewProps = {
   error: string;
   onFlow: (next: Flow) => void;
   onChoose: (cls: HeroClass) => void;
+  onLeave: () => void;
 };
 
-export function FlowView({ flow, mode, current, played, username, busy, error, onFlow, onChoose }: ViewProps) {
+export function FlowView({ flow, mode, current, played, username, busy, error, onFlow, onChoose, onLeave }: ViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const progress = useId();
 
@@ -65,7 +70,7 @@ export function FlowView({ flow, mode, current, played, username, busy, error, o
 
   // aria-disabled, not disabled: the button keeps the focus, for trying again when the save failed.
   const saves = (cls: HeroClass) => ({ type: "button" as const, "aria-disabled": busy || undefined, onClick: () => onChoose(cls) });
-  const failed = error && <p className="error" role="alert">{error}</p>;
+  const failed = error && <SaveFailed error={error} onLeave={onLeave} />;
 
   function start() {
     return (
@@ -164,6 +169,16 @@ export function FlowView({ flow, mode, current, played, username, busy, error, o
         </div>
       </header>
       {{ intro: start, question, pick: classes }[flow.step]()}
+    </div>
+  );
+}
+
+// Why the save failed, and the way out without a class: the next load of the page asks again.
+export function SaveFailed({ error, onLeave }: { error: string; onLeave: () => void }) {
+  return (
+    <div className="flow-failed">
+      <p className="error" role="alert">{error}</p>
+      <button type="button" className="text" onClick={onLeave}>Not now</button>
     </div>
   );
 }
