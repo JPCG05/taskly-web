@@ -3,8 +3,8 @@
 // the same way. `gear` names what a level brings, for the scene to show.
 import { AdditiveBlending, ConeGeometry, CylinderGeometry, Group, type Object3D, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry } from "three";
 import { bar, box, glowTexture, type Kit, mesh, place } from "./campKit";
+import type { Pose } from "./classScene";
 
-export type Pose = "rest" | "cheer" | "stand" | "victory";
 export type Gear = (o: Object3D, from: number, to?: number) => Object3D; // shown from a level (to another)
 
 const PLATE = { color: 0x8a93a0, metalness: 0.6 };

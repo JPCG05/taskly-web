@@ -1,5 +1,6 @@
 // The pieces the camp is built with: flat-shaded materials (shared by colour), boxes, limbs, glows and the
-// noise behind every flicker. With campScene.ts, campKnight.ts and knightWorld.ts the only importers of three.
+// noise behind every flicker. Only this file, the scenes' (campScene.ts, campKnight.ts, knightCamp.ts, stage.ts) and
+// knightWorld.ts import three.
 import {
   BoxGeometry, type BufferGeometry, CanvasTexture, type Material, Mesh, MeshBasicMaterial, type MeshBasicMaterialParameters,
   MeshStandardMaterial, type Object3D, ShaderChunk, SRGBColorSpace, Vector3,

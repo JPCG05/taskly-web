@@ -1,7 +1,8 @@
-// The knight at his camp, at the top of the Quest tab. The three.js world (knightWorld.ts) is loaded lazily
-// here, so the page's own chunk stays small and three is its own chunk, precached by the service worker. The
-// camp follows the level, the fire the streak (gameRules), and celebrations.ts says what he celebrates: the
-// finished day or a fallen boss, once each, with a chip and the XP earned over the canvas.
+// The knight at his camp, at the top of the Quest tab. The three.js world (knightWorld.ts) and his scene
+// (knightCamp.ts) are loaded lazily here, so the page's own chunk stays small and three is its own chunk,
+// precached by the service worker. The camp follows the level, the fire the streak (gameRules), and
+// celebrations.ts says what he celebrates: the finished day or a fallen boss, once each, with a chip and the XP
+// earned over the canvas.
 // - Reduced motion (prefers-reduced-motion, followed live) draws one still frame.
 // - The scene pauses (a still frame, no loop) while the page is hidden or the scene is off screen.
 // - Without WebGL, if the chunk can't load, or if the context is lost, an SVG camp shows instead.
@@ -78,9 +79,9 @@ export function KnightScene({ game, covered }: { game: Game; covered: boolean })
     canvas.addEventListener("webglcontextlost", lost);
     (async () => {
       try {
-        const { createWorld } = await import("./knightWorld");
+        const [{ createWorld }, { buildKnightScene }] = await Promise.all([import("./knightWorld"), import("./knightCamp")]);
         if (cancelled) return;
-        worldRef.current = createWorld(canvas, stateRef.current);
+        worldRef.current = createWorld(canvas, stateRef.current, buildKnightScene);
         setReady(true);
       } catch {
         if (!cancelled) setFailed(true);
