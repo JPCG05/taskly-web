@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Game } from "./api";
 import { Avatar, Wordmark } from "./Chrome";
-import { answer, back, begin, chosenElsewhere, type Flow, hasPlayed, intro, pick } from "./classFlow";
+import { answer, back, begin, changesClass, chosenElsewhere, type Flow, hasPlayed, intro, pick } from "./classFlow";
 import { QUESTIONS, score } from "./classTest";
 import { HERO_CLASSES, type HeroClass } from "./gameRules";
 import { HERO, heroClass } from "./heroClasses";
@@ -28,7 +28,7 @@ export function ClassFlow({ mode, game, username, onDone }: Props) {
 
   async function choose(cls: HeroClass) {
     if (saving) return;
-    if (mode === "switch" && cls === heroClass(game)) return onDone(null);
+    if (!changesClass(game, cls)) return onDone(null);
     setSaving(game);
     const saved = await server.call("PATCH", "/api/game/settings", { settings: { hero_class: cls } });
     if (saved !== undefined) onDone(cls);

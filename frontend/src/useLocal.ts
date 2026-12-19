@@ -17,7 +17,8 @@ const EVERY = 30_000;
 
 let zoneSent = false; // once per page load, whatever the answer
 
-export function useLocal(): { local: Local | null; enqueue: Enqueue } {
+// reload reads the device's copy again now: a sync has answered before its listeners have read what it brought.
+export function useLocal(): { local: Local | null; enqueue: Enqueue; reload: () => Promise<unknown> } {
   const [local, setLocal] = useState<Local | null>(null);
 
   const reload = useCallback(async () => {
@@ -57,5 +58,5 @@ export function useLocal(): { local: Local | null; enqueue: Enqueue } {
     void sync.request();
   }, [reload]);
 
-  return { local, enqueue };
+  return { local, enqueue, reload };
 }

@@ -3,14 +3,21 @@
 import type { Game } from "./api";
 import { QUESTIONS, score } from "./classTest";
 import type { HeroClass } from "./gameRules";
+import { heroClass } from "./heroClasses";
 import type { StoredGame } from "./store";
 import type { Connection } from "./view";
 
 // The test opens only as the page opens: a game that first comes later finds someone in the middle of something.
 export const ASK_WITHIN_MS = 15_000;
 
-// null is an account that hasn't chosen. A missing field is a copy or a server from before classes: never asked.
-export function asksForClass(stored: StoredGame | undefined, connection: Connection, openedAt: number): boolean {
+// What holds the test back until the next load. asked: it has opened already. typed: anything, anywhere on the page:
+// the test takes the whole page's place, and a half-written task would go with it. open: the search, or changing class.
+export type Held = { asked: boolean; typed: boolean; open: boolean };
+
+// Whether the test opens now. hero_class null is an account that hasn't chosen; a missing field is a copy or a
+// server from before classes: never asked.
+export function asksForClass(stored: StoredGame | undefined, connection: Connection, openedAt: number, held: Held): boolean {
+  if (held.asked || held.typed || held.open) return false;
   if (!stored || connection !== "online" || stored.data.settings?.hero_class !== null) return false;
   const age = Date.parse(stored.syncedAt) - openedAt;
   return age >= 0 && age <= ASK_WITHIN_MS;
@@ -20,6 +27,12 @@ export function asksForClass(stored: StoredGame | undefined, connection: Connect
 // choice is on its way; useGameCall syncs before it answers, so then the class in the game is that very choice.
 export function chosenElsewhere(game: Game, saving: boolean): boolean {
   return !saving && game.settings?.hero_class !== null;
+}
+
+// Whether choosing cls has anything to save. Without a class even staying a knight does: it is what ends the
+// asking. A class this page doesn't know is drawn as the knight, and staying one leaves it as it is.
+export function changesClass(game: Game, cls: HeroClass): boolean {
+  return game.settings?.hero_class === null || cls !== heroClass(game);
 }
 
 export const hasPlayed = (game: Game): boolean => game.hero.xp > 0 || game.areas.length > 0;

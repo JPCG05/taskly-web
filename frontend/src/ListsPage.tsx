@@ -32,7 +32,7 @@ type Props = { username: string; notes: ReactNode; onLogout: () => void; onSessi
 
 export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   const wide = useWide();
-  const { local, enqueue } = useLocal();
+  const { local, enqueue, reload } = useLocal();
   const [selected, setSelected] = useState<string | null>(savedList);
   const [screen, setScreen] = useState<Screen>(savedScreen);
   const [timer, act] = useTimer();
@@ -41,6 +41,8 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   const [openedAt] = useState(() => Date.now());
   const [choosing, setChoosing] = useState<"test" | "switch" | null>(null); // the class test, or changing class
   const asked = useRef(false); // the test opens once per page load, even if the copy of the game stays behind
+  const typed = useRef(false);
+  const [leftAt, setLeftAt] = useState<number | null>(null); // where the page was scrolled when "Change class" was tapped
   const [joined, setJoined] = useState<HeroClass>(); // the class just chosen, until the Quest has celebrated it
 
   useEffect(() => {
@@ -53,13 +55,29 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     if (local?.sync.loggedOut) onSessionLost();
   }, [local, onSessionLost]);
 
-  // Before the first paint with the new game, so no tab shows first. Someone already searching isn't interrupted.
-  const asks = !!local && asksForClass(local.game, local.sync.connection, openedAt);
+  // Typing in the login form is before this page, and doesn't count.
+  useEffect(() => {
+    const note = () => {
+      typed.current = true;
+    };
+    document.addEventListener("input", note);
+    return () => document.removeEventListener("input", note);
+  }, []);
+
+  // A tab shows from the device's copy until the game arrives; the test then opens instead of drawing it once more.
   useLayoutEffect(() => {
-    if (!asks || asked.current || choosing || searching) return;
+    const held = { asked: asked.current, typed: typed.current, open: searching || choosing !== null };
+    if (!local || !asksForClass(local.game, local.sync.connection, openedAt, held)) return;
     asked.current = true;
     setChoosing("test");
-  }, [asks]);
+  }, [local]);
+
+  // Back from changing class with nothing changed: to where the page was.
+  useLayoutEffect(() => {
+    if (choosing || leftAt === null) return;
+    window.scrollTo(0, leftAt);
+    setLeftAt(null);
+  }, [choosing, leftAt]);
 
   // The timer forgets the tasks that are gone, each time the device's copy changes.
   useEffect(() => {
@@ -94,11 +112,20 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     setFound(taskId);
   }
 
-  function chosen(cls: HeroClass | null) {
+  function changeClass() {
+    setLeftAt(window.scrollY);
+    setChoosing("switch");
+  }
+
+  async function chosen(cls: HeroClass | null) {
+    if (cls) {
+      asked.current = true; // from the menu too: the copy of the game may not have it yet
+      await reload(); // or the Quest would open on the old class's scene for a moment
+      setLeftAt(null);
+      setJoined(cls);
+      show("quest"); // from its top, where the new character celebrates
+    }
     setChoosing(null);
-    if (!cls) return;
-    setJoined(cls);
-    show("quest"); // from its top, where the new character celebrates
   }
 
   let content: ReactNode = null;
@@ -150,7 +177,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     }
   }
 
-  if (choosing && game) return <ClassFlow mode={choosing} game={game} username={username} onDone={chosen} />;
+  if (choosing && game) return <ClassFlow mode={choosing} game={game} username={username} onDone={(cls) => void chosen(cls)} />;
   return (
     <>
       <Header
@@ -160,8 +187,9 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
         online={local?.sync.connection !== "offline"}
         onScreen={show}
         onSearch={() => setSearching(!searching)}
-        onChangeClass={game?.settings?.hero_class !== undefined ? () => setChoosing("switch") : undefined}
+        onChangeClass={game?.settings?.hero_class !== undefined ? changeClass : undefined}
         onLogout={onLogout}
+        focusMenu={leftAt !== null}
       />
       {notes}
       <main className="content">{content}</main>

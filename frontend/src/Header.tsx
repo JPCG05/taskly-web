@@ -25,9 +25,10 @@ type Props = {
   onSearch: () => void;
   onChangeClass?: () => void; // left out when the game isn't here yet, or is from before classes
   onLogout: () => void;
+  focusMenu: boolean; // as it appears: back from changing class, which began in the menu
 };
 
-export function Header({ username, screen, searching, online, onScreen, onSearch, onChangeClass, onLogout }: Props) {
+export function Header({ username, screen, searching, online, onScreen, onSearch, onChangeClass, onLogout, focusMenu }: Props) {
   const wide = useWide();
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -38,6 +39,10 @@ export function Header({ username, screen, searching, online, onScreen, onSearch
   const menu = useRef<HTMLDivElement>(null);
   const toggleButton = useRef<HTMLButtonElement>(null);
   const pinned = useHeightVar("--stick-top"); // the header stays at the top (style.css, "Pinned")
+
+  useEffect(() => {
+    if (focusMenu) toggleButton.current?.focus({ preventScroll: true });
+  }, []);
 
   // A tap outside the menu or Escape closes it.
   useEffect(() => {

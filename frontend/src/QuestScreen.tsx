@@ -6,7 +6,7 @@
 // Everything can be made and changed here, so it's playable without an agent: with no areas yet it opens
 // with a card to pick the first ones.
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Game, Task, TaskList } from "./api";
 import { NewArea } from "./AreasEditor";
 import { BossCard } from "./BossCard";
@@ -40,6 +40,11 @@ export function QuestScreen({ game, lists, local, enqueue, joined, onJoined }: P
   useEffect(() => {
     if (noAreas) setStarting(true);
   }, [noAreas]);
+  // The test's page is gone with the button that had the focus: it goes on here.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (joined) heading.current?.focus({ preventScroll: true });
+  }, [joined]);
   const online = local.sync.connection !== "offline";
   const status = <StatusLine local={local} />;
   const footer = wide ? status : <div className="list-footer">{status}</div>;
@@ -117,7 +122,7 @@ export function QuestScreen({ game, lists, local, enqueue, joined, onJoined }: P
   if (wide) {
     return (
       <div className="screen quest-screen">
-        <h1 className="visually-hidden">Quest</h1>
+        <h1 className="visually-hidden" ref={heading} tabIndex={-1}>Quest</h1>
         <div className="quest-col">
           {knight}
           {start}
@@ -136,7 +141,7 @@ export function QuestScreen({ game, lists, local, enqueue, joined, onJoined }: P
   }
   return (
     <div className="screen quest-screen">
-      <h1 className="visually-hidden">Quest</h1>
+      <h1 className="visually-hidden" ref={heading} tabIndex={-1}>Quest</h1>
       {knight}
       {start}
       {day}
