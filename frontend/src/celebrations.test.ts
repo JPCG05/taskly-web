@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Boss, DayQuest, Game, Tracker } from "./api";
-import { addSeen, bossFellToday, CELEBRATION_MS, celebrationFor, parseSeen } from "./celebrations";
+import { addSeen, bossFellToday, CELEBRATION_MS, celebrationFor, joinedCelebration, parseSeen } from "./celebrations";
+import type { HeroClass } from "./gameRules";
 
 const trophy = (id: string, ended_at: string, max_hp = 3): Boss => ({
   id, task_id: null, title: id, area_id: "a", status: "defeated", hp: 0, max_hp, started_on: "2026-12-01", ended_at,
@@ -130,8 +131,25 @@ test("a boss settles the day with it, and the tracker still plays after", () => 
   expect(celebrationFor(g, boss!.settles)?.event).toBe("tracker:w:2026-W50");
 });
 
+test("a class just chosen: its own word, no XP, and nothing else counts as seen", () => {
+  const joined = joinedCelebration("archer");
+  expect(joined).toEqual({ kind: "joined", event: "joined:archer", settles: [], xp: 0 });
+  const seen = ["day:2026-12-09", "boss:b1"];
+  expect(addSeen(seen, joined.settles)).toEqual(seen);
+});
+
+test("a day already celebrated stays so in another class, and one that wasn't still waits", () => {
+  const as = (hero_class: HeroClass) => {
+    const g = game({ cleared: true, pose: "victory" });
+    return { ...g, settings: { ...g.settings, hero_class }, knight: { ...g.knight, class: hero_class } };
+  };
+  expect(celebrationFor(as("knight"), ["day:2026-12-10"])).toBeNull();
+  expect(celebrationFor(as("archer"), ["day:2026-12-10"])).toBeNull();
+  expect(celebrationFor(as("archer"), joinedCelebration("archer").settles)).toMatchObject({ kind: "day" });
+});
+
 test("how long each takes", () => {
-  expect(CELEBRATION_MS).toEqual({ day: 2500, boss: 4200, tracker: 2500 });
+  expect(CELEBRATION_MS).toEqual({ day: 2500, boss: 4200, tracker: 2500, joined: 2500 });
 });
 
 test("the seen events: parsed defensively, added once, kept short", () => {

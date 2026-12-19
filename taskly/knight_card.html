@@ -11,7 +11,7 @@
   .scene { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 12px; background: #15112a; }
   .scene canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
   [hidden] { display: none !important; }
-  /* What he celebrates, over the scene: the day, a boss or a tracker's week, and the XP it paid. A long tracker name ends in an ellipsis. */
+  /* What is celebrated, over the scene: the day, a boss or a tracker's week, and the XP it paid. A long tracker name ends in an ellipsis. */
   #won { position: absolute; top: 10px; left: 50%; display: flex; align-items: center; gap: 6px; max-width: 84%; box-sizing: border-box; padding: 5px 12px; border-radius: 999px; background: rgb(16 12 24 / 0.72); color: #f4ece0; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; transform: translateX(-50%); }
   #won::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ef5b45; }
   #words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -46,12 +46,12 @@
   .boss .skull { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--hp); }
   .hp { flex: none; align-self: center; width: 64px; height: 6px; overflow: hidden; border-radius: 3px; background: var(--line); }
   .hp i { display: block; height: 100%; background: var(--hp); }
-  /* A wide frame: the words beside the knight, not under him. Duet on a desktop folds a card at about 250px
+  /* A wide frame: the words beside the hero, not under them. Duet on a desktop folds a card at about 250px
      behind "Show more", and three quests and a boss must show above that. */
   @media (min-width: 540px) {
     main { display: flex; align-items: flex-start; gap: 10px; max-width: 800px; padding: 8px; }
     .scene { flex: none; width: 38%; height: 204px; aspect-ratio: auto; }
-    #flat { object-fit: cover; object-position: 38% 50%; } /* the knight and the fire */
+    #flat { object-fit: cover; object-position: 38% 50%; } /* the hero and the fire */
     .words { flex: 1; min-width: 0; }
     #cap { margin-top: 4px; }
     ul { margin-top: 2px; }
@@ -62,9 +62,9 @@
   @media (max-height: 300px) and (max-width: 539px) { :root[data-fixed] .scene { display: none; } }
 </style></head>
 <body><main>
-<div class="scene" id="scene"><canvas id="flat" width="720" height="360" role="img" aria-label="Your knight at camp"></canvas><canvas id="deep" role="img" aria-label="Your knight at camp" hidden></canvas><div role="status"><span id="won" hidden><span id="words"></span></span><span id="xp" hidden></span></div></div>
+<div class="scene" id="scene"><canvas id="flat" width="720" height="360" role="img" aria-label="Your hero"></canvas><canvas id="deep" role="img" aria-label="Your hero" hidden></canvas><div role="status"><span id="won" hidden><span id="words"></span></span><span id="xp" hidden></span></div></div>
 <div class="words">
-<p id="cap">Waiting for your knight...</p>
+<p id="cap">Waiting for your hero...</p>
 <p id="note" hidden></p>
 <ul id="quests" aria-label="Quests" hidden></ul>
 <ul id="bosses" aria-label="Bosses" hidden></ul>
@@ -78,6 +78,15 @@
   var media = function (query) { return window.matchMedia ? window.matchMedia(query).matches : false; };
   var calm = media("(prefers-reduced-motion: reduce)");
   var ARMOR = {leather: ["#5c2a1c", "#b05a32"], plate: ["#5d6470", "#aab3c0"], gilded: ["#8a6418", "#e0aa3c"]};
+  // Each class's place, and its colours in the simple drawing: the sky from the top, the ground, the clothes (dark,
+  // light; the knight's come from his armour) and the flames from the outside in.
+  var HERO = {
+    knight: {place: "at camp", sky: ["#15112a", "#2a2040", "#5a3446"], ground: "#120f18", flames: ["#d9481f", "#ff9436", "#fff0b0"]},
+    mage: {place: "in the old library", sky: ["#2a1712", "#3d2018", "#5a2c20"], ground: "#2c1d2c", clothes: ["#4c4788", "#6660a8"], flames: ["#e8502a", "#ff9436", "#fff0b0"]},
+    archer: {place: "in the elven wood", sky: ["#0f2a30", "#1c4248", "#3a6a68"], ground: "#1c1f12", clothes: ["#2f5a2a", "#4c8a3c"], flames: ["#f0702a", "#ffa83c", "#fff4b8"]},
+    druid: {place: "in the stone circle", sky: ["#8a86c2", "#cf8fae", "#ffcf96"], ground: "#5f6a2c", clothes: ["#6a4f2c", "#a88a58"], flames: ["#f2812c", "#ffb740", "#fff6c0"]},
+    necromancer: {place: "in the ruined chapel", sky: ["#171434", "#3d2c62", "#6a4a86"], ground: "#1c2a30", clothes: ["#2e1f5c", "#5a3f9a"], flames: ["#1fae74", "#4fe89a", "#f0ffe0"]}
+  };
   var FIRE = {embers: 0.55, steady: 1, roaring: 1.25};
   var WON = {day: ["Day complete", 2500], boss: ["Boss defeated", 4200], tracker: ["week done", 2500]}; // and how long each plays (celebrations.ts)
   var VERDICT = {cleared: "Cleared ✅", open: "In progress", rested: "Rested 🔥"};
@@ -87,9 +96,16 @@
   var theme = media("(prefers-color-scheme: dark)") ? "dark" : "light";
   var can = {}, waiting = {}, lastId = 1, busy = {}, asked = 0, finished = []; // ticking: what the app allows, and what's under way
   var showing = null, over = {}, mine = null, timer = 0; // the celebration on show, the events that have played, and the one won by a tick here
-  var make = null, world = null; // the 3D knight: createWorld once its script has run, and the world made with it
+  // The 3D hero: createWorld and the classes' scenes once their script has run, the world made with them, and its class.
+  var make = null, scenes = null, world = null, shown = "";
 
-  // ---- the simple knight: at once, and for good where 3D can't run ----
+  // The class to show. The knight for an answer from before classes, and for a class this card doesn't know.
+  function heroClass() {
+    var cls = state && state.knight && state.knight["class"];
+    return Object.prototype.hasOwnProperty.call(HERO, cls) ? cls : "knight";
+  }
+
+  // ---- the simple hero: at once, and for good where 3D can't run ----
 
   function shape(color, points) {
     ctx.fillStyle = color;
@@ -110,40 +126,45 @@
   function draw() {
     if (world) { return; }
     var knight = (state && state.knight) || {}, level = (state && state.hero && state.hero.level) || 1;
-    var armor = ARMOR[knight.armor] || ARMOR.leather, helmed = level >= 10, sky, glow;
+    var cls = heroClass(), hero = HERO[cls], his = cls === "knight", flames = hero.flames, sky, glow; // his: what only the knight has
+    var clothes = hero.clothes || ARMOR[knight.armor] || ARMOR.leather, helmed = his && level >= 10;
     ctx.setTransform(0.75, 0, 0, 0.75, 0, -35);                 // drawn on 960 x 540, a little of the top and the ground cut
     sky = ctx.createLinearGradient(0, 0, 0, 260);
-    sky.addColorStop(0, "#15112a"); sky.addColorStop(0.6, "#2a2040"); sky.addColorStop(1, "#5a3446");
+    sky.addColorStop(0, hero.sky[0]); sky.addColorStop(0.6, hero.sky[1]); sky.addColorStop(1, hero.sky[2]);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, 960, 260);
-    disc(760, 90, 20, "#efe4cc");
-    shape("#2b2339", [0, 262, 0, 238, 90, 204, 170, 224, 260, 190, 360, 220, 450, 198, 540, 226, 640, 194, 740, 216, 840, 188, 960, 212, 960, 262]);
-    ctx.fillStyle = "#120f18"; ctx.fillRect(0, 250, 960, 290);
+    if (his) {
+      disc(760, 90, 20, "#efe4cc");
+      shape("#2b2339", [0, 262, 0, 238, 90, 204, 170, 224, 260, 190, 360, 220, 450, 198, 540, 226, 640, 194, 740, 216, 840, 188, 960, 212, 960, 262]);
+    }
+    ctx.fillStyle = hero.ground; ctx.fillRect(0, 250, 960, 290);
     ctx.save();
     ctx.translate(520, 414); ctx.scale(1, 0.36);                // firelight on the ground: a flat circle
     glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 340);
-    glow.addColorStop(0, "rgba(255,154,74,0.5)"); glow.addColorStop(1, "rgba(255,122,46,0)");
+    glow.addColorStop(0, flames[1] + "80"); glow.addColorStop(1, flames[1] + "00");
     ctx.fillStyle = glow; ctx.fillRect(-340, -340, 680, 680);
     ctx.restore();
-    if (level >= 5) { shape("#5e4c38", [110, 384, 205, 262, 205, 384]); shape("#8f7656", [205, 262, 300, 384, 205, 384]); }
-    if (level >= 15) { limb("#4a3020", 5, [782, 444, 782, 236]); shape("#9c2f28", [784, 242, 852, 248, 842, 268, 852, 290, 784, 286]); }
-    limb("#8c9cb4", 7, [228, 444, 228, 326]); limb("#6b4a2a", 7, [214, 350, 242, 350]);
-    disc(218, 404, 34, "#5e2818"); disc(218, 404, 9, "#c9a24a"); // his shield leans on the planted sword, away from the seat
-    limb("#4f5c3f", 28, [640, 424, 730, 424]);                  // bedroll
-    shape("#3e2619", [314, 392, 382, 392, 388, 436, 406, 448, 290, 448, 308, 436]); // the stump he sits on
+    if (his) {
+      if (level >= 5) { shape("#5e4c38", [110, 384, 205, 262, 205, 384]); shape("#8f7656", [205, 262, 300, 384, 205, 384]); }
+      if (level >= 15) { limb("#4a3020", 5, [782, 444, 782, 236]); shape("#9c2f28", [784, 242, 852, 248, 842, 268, 852, 290, 784, 286]); }
+      limb("#8c9cb4", 7, [228, 444, 228, 326]); limb("#6b4a2a", 7, [214, 350, 242, 350]);
+      disc(218, 404, 34, "#5e2818"); disc(218, 404, 9, "#c9a24a"); // his shield leans on the planted sword, away from the seat
+      limb("#4f5c3f", 28, [640, 424, 730, 424]);                // bedroll
+    }
+    shape("#3e2619", [314, 392, 382, 392, 388, 436, 406, 448, 290, 448, 308, 436]); // the stump to sit on
     var size = (FIRE[knight.fire] || 1) * (calm ? 1 : 1 + Math.sin(tick / 3) * 0.06);
-    [["#d9481f", 39, 138], ["#ff9436", 25, 104], ["#fff0b0", 13, 62]].forEach(function (f) {
+    [[flames[0], 39, 138], [flames[1], 25, 104], [flames[2], 13, 62]].forEach(function (f) {
       shape(f[0], [520 - f[1] * size, 404, 522, 404 - f[2] * size, 520 + f[1] * size, 404]);
     });
-    limb("#3d2c24", 20, [362, 398, 412, 392, 416, 440]);        // the knight, seated
-    shape(armor[0], [320, 302, 372, 302, 376, 394, 318, 394]);
-    shape(armor[1], [356, 302, 372, 302, 376, 394, 360, 394]);
-    limb("#8a3e24", 15, [366, 312, 396, 350, 434, 344]);
+    limb("#3d2c24", 20, [362, 398, 412, 392, 416, 440]);        // the hero, seated
+    shape(clothes[0], [320, 302, 372, 302, 376, 394, 318, 394]);
+    shape(clothes[1], [356, 302, 372, 302, 376, 394, 360, 394]);
+    limb(his ? "#8a3e24" : clothes[0], 15, [366, 312, 396, 350, 434, 344]);
     shape("#e0a070", [328, 256, 366, 256, 366, 294, 328, 294]);
-    shape(helmed ? armor[1] : "#2e1c14", helmed ? [324, 278, 325, 252, 346, 242, 368, 252, 369, 270] : [326, 268, 328, 254, 346, 248, 366, 254, 368, 262, 332, 272]);
+    shape(helmed ? clothes[1] : "#2e1c14", helmed ? [324, 278, 325, 252, 346, 242, 368, 252, 369, 270] : [326, 268, 328, 254, 346, 248, 366, 254, 368, 262, 332, 272]);
   }
   if (!calm) { setInterval(function () { if (!world && state && onScreen && !document.hidden) { tick++; draw(); } }, 120); }
 
-  // ---- the 3D knight (frontend/src/knightWorld.ts), from the script after this one, if there is one ----
+  // ---- the 3D hero (frontend/src/card.ts), from the script after this one, if there is one ----
 
   function worldState() {
     var knight = state.knight, won = toPlay();
@@ -151,14 +172,26 @@
             act: won ? (won.kind === "boss" ? "boss" : "day") : null, event: won ? won.event : undefined, // a tracker's week plays the day's
             still: calm || !onScreen || document.hidden};
   }
-  function enter() {                                            // once there is both a world to make and a knight to show
-    if (world || !make || !state || !state.knight || scene.hidden) { return; }
-    deep.hidden = false;
+  function enter() {                                            // once there is both a world to make and a hero to show, and again for another class
+    var cls = heroClass(), old = world;
+    if (!make || !state || !state.knight || scene.hidden || (world && shown === cls)) { return; }
     try {
-      world = make(deep, worldState());
+      if (old) { world = null; old.dispose(); renew(); }
+      deep.hidden = false;
+      world = make(deep, worldState(), scenes[cls]);
+      shown = cls;
       flat.hidden = true;
       celebrate(true);
     } catch (e) { leave(); }
+  }
+  function renew() {                                            // a canvas whose world was freed can't have another
+    var canvas = deep.cloneNode(false);
+    deep.parentNode.replaceChild(canvas, deep);
+    deep = canvas;
+    watch(canvas);
+  }
+  function watch(canvas) {
+    canvas.addEventListener("webglcontextlost", function (event) { event.preventDefault(); if (world && canvas === deep) { leave(); } });
   }
   function leave() {                                            // no WebGL, or its context was lost: the simple one
     var old = world;
@@ -173,8 +206,8 @@
     celebrate(false);
   }
 
-  // The word and the XP over the scene, for as long as he celebrates: once for each thing won, from the start
-  // again when the card was away (he starts again too) or the 3D knight has just come in.
+  // The word and the XP over the scene, for as long as the hero celebrates: once for each thing won, from the start
+  // again when the card was away (the hero starts again too) or the 3D one has just come in.
   function toPlay() {
     var won = state && state.knight && state.knight.celebrate;
     return won && WON[won.kind] && !over[won.event] ? won : null;
@@ -201,12 +234,12 @@
     showing = null;
     $("won").hidden = $("xp").hidden = true;
   }
-  deep.addEventListener("webglcontextlost", function (event) { event.preventDefault(); if (world) { leave(); } });
+  watch(deep);
   document.addEventListener("visibilitychange", refresh);
   if (window.IntersectionObserver) {
     new IntersectionObserver(function (entries) { onScreen = entries[entries.length - 1].isIntersecting; refresh(); }).observe(scene);
   }
-  window.tasklyKnight = function (createWorld) { make = createWorld; enter(); };
+  window.tasklyKnight = function (createWorld, all) { make = createWorld; scenes = all; enter(); };
 
   // ---- the words ----
 
@@ -275,7 +308,7 @@
     note.hidden = planned;
     fill($("quests"), quests, questRow(areas));
     fill($("bosses"), state.bosses || [], bossRow);
-    var label = "Your knight at his camp. " + cap.textContent;
+    var label = "Your " + heroClass() + " " + HERO[heroClass()].place + ". " + cap.textContent;
     flat.setAttribute("aria-label", label);
     deep.setAttribute("aria-label", label);
   }
@@ -329,6 +362,7 @@
       var won = data.knight.celebrate;
       if (won && won.kind === "boss" && over[won.event] && mine && !over[mine.event]) { data.knight.celebrate = mine; }
       state = data;
+      enter();                                                  // the class can have changed meanwhile
       redraw();
     });
   }
@@ -368,7 +402,7 @@
     if (data && data.result && !data.knight && !data.card) { data = data.result; }
     return data && data.card ? Object.assign({}, data.card, {day: data}) : data;
   }
-  function nothing(text) { // a refused or cancelled call: one line, no knight
+  function nothing(text) { // a refused or cancelled call: one line, no hero
     scene.hidden = true;
     say(text);
     resized();
@@ -376,7 +410,7 @@
   function show(result) {
     if (result && result.isError) { return nothing("That didn't go through."); }
     var data = read(result);
-    if (!data || !data.knight || !data.day || !data.hero) { return nothing("No knight to show."); }
+    if (!data || !data.knight || !data.day || !data.hero) { return nothing("No hero to show."); }
     state = data;
     scene.hidden = false;
     try { describe(); } catch (e) { say("Level " + data.hero.level); }

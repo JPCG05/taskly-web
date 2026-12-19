@@ -30,8 +30,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The fonts too (Archivo, bundled from @fontsource), so the page looks the same offline.
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // The fonts too (Archivo, bundled from @fontsource) and the classes' stills, so the page looks the same offline.
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,webp,woff2}"],
         // The page handles data itself (store.ts, sync.ts); the service worker only serves the page's files.
         // /oauth/ is the server's sign-in page for AI agents (MCP); it must never get index.html.
         navigateFallbackDenylist: [/^\/api\//, /^\/health$/, /^\/docs/, /^\/redoc/, /^\/openapi\.json$/,
@@ -42,11 +42,11 @@ export default defineConfig({
   build: {
     outDir: "../taskly/static",
     emptyOutDir: true,
-    // three (the Quest's knight, loaded lazily by KnightScene) is its own chunk, so the page's chunk
+    // three (the Quest's scene, loaded lazily by KnightScene) is its own chunk, so the page's chunk
     // stays small and three's file keeps its name between deploys unless three itself changes. Vite 8
     // (Rolldown) dropped the object form of manualChunks; codeSplitting groups are its replacement.
     rolldownOptions: { output: { codeSplitting: { groups: [{ name: "three", test: /[\\/]node_modules[\\/]three[\\/]/ }] } } },
-    // three's chunk is about 540 kB (134 kB gzipped), loaded only on the Quest tab; under 2 MiB, Workbox's
+    // three's chunk is about 585 kB (146 kB gzipped), loaded only on the Quest tab; under 2 MiB, Workbox's
     // default, so the service worker precaches it. The warning is meant for the page's own chunk.
     chunkSizeWarningLimit: 600,
   },

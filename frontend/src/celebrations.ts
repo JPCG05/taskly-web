@@ -1,12 +1,13 @@
 // What the knight celebrates on the Quest tab, pure (KnightScene plays it): the day, once its last quest is
 // done, a boss that fell, and a tracker's week once the server says it's met. Each once per event:
-// "day:<date>", "boss:<id>" and "tracker:<id>:<ISO week>", kept as seen on the device.
+// "day:<date>", "boss:<id>" and "tracker:<id>:<ISO week>", kept as seen on the device. And a class just chosen
+// ("joined:<class>"), which the page asks for and nobody keeps.
 import type { Boss, Game } from "./api";
 import { localDay } from "./due";
-import { bossXp, dayAwards, isoWeek, TRACKER_WEEK_XP } from "./gameRules";
+import { bossXp, dayAwards, type HeroClass, isoWeek, TRACKER_WEEK_XP } from "./gameRules";
 
 export type Celebration = {
-  kind: "day" | "boss" | "tracker";
+  kind: "day" | "boss" | "tracker" | "joined";
   event: string;
   settles: string[]; // the events that count as seen once it has played
   xp: number;
@@ -14,7 +15,7 @@ export type Celebration = {
 };
 
 // How long each plays; the boss's sword goes up BOSS_RISE_MS in, once he's on his feet.
-export const CELEBRATION_MS = { day: 2500, boss: 4200, tracker: 2500 };
+export const CELEBRATION_MS = { day: 2500, boss: 4200, tracker: 2500, joined: 2500 };
 export const BOSS_RISE_MS = 500;
 
 // A boss whose task was finished here has fallen before any answer: it comes first.
@@ -54,6 +55,9 @@ export function celebrationFor(game: Game, seen: string[]): Celebration | null {
   }
   return null;
 }
+
+// Right after someone chose a class. It settles nothing: what there is to celebrate today still plays after it.
+export const joinedCelebration = (cls: HeroClass): Celebration => ({ kind: "joined", event: `joined:${cls}`, settles: [], xp: 0 });
 
 // localStorage taskly.questSeen: the celebrations already played on this device.
 const KEEP = 50;

@@ -1,4 +1,4 @@
-// The character sheet: the hero's level and each area's (Roman numerals) with a bar to the next level,
+// The character sheet: the hero's level and class, and each area's level (Roman numerals) with a bar to the next level,
 // the Compound number (1.01 to the power of cleared days; it never goes down), the streak with its
 // shields and best, the bosses defeated lately, and the rewards the user set at levels. An unlocked
 // reward is claimed here; that goes straight to the server (PATCH /api/game/settings), so it needs a
@@ -12,6 +12,7 @@ import { sync } from "./device";
 import { localDay } from "./due";
 import { roman, SHIELDS_MAX } from "./gameRules";
 import { GameSettingsForm } from "./GameSettingsForm";
+import { HERO, heroClass } from "./heroClasses";
 import { areaLabel } from "./QuestFields";
 import { levelLine } from "./questText";
 import { RewardsEditor } from "./RewardsEditor";
@@ -40,6 +41,7 @@ export function CharacterSheet({ game, online }: Props) {
       </div>
       <Meter value={hero.into} max={hero.need} className="xp"
              label={`${hero.into} of ${hero.need} XP to ${levelLine(hero.level + 1, roman(hero.level + 1))}`} />
+      <p className="hero-class">Class {HERO[heroClass(game)].name}</p>
 
       <dl className="sheet-stats">
         <div>

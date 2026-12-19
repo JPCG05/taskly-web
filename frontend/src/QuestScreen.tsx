@@ -15,6 +15,8 @@ import { CharacterSheet } from "./CharacterSheet";
 import { Empty } from "./Chrome";
 import { DayPanel } from "./DayPanel";
 import { Encounters } from "./Encounters";
+import type { HeroClass } from "./gameRules";
+import { heroClass } from "./heroClasses";
 import { KnightScene } from "./KnightScene";
 import { StatusLine } from "./StatusLine";
 import { ChecklistDialog } from "./TaskChecklist";
@@ -24,9 +26,10 @@ import { useGameCall } from "./useGameCall";
 import type { Enqueue, Local } from "./useLocal";
 import { useWide } from "./useWide";
 
-type Props = { game: Game | undefined; lists: TaskList[]; local: Local; enqueue: Enqueue };
+// joined: the class just chosen, celebrated on the scene until onJoined.
+type Props = { game: Game | undefined; lists: TaskList[]; local: Local; enqueue: Enqueue; joined?: HeroClass; onJoined?: () => void };
 
-export function QuestScreen({ game, lists, local, enqueue }: Props) {
+export function QuestScreen({ game, lists, local, enqueue, joined, onJoined }: Props) {
   const wide = useWide();
   const [opened, setOpened] = useState<string | null>(null); // the boss task whose checklist dialog is open
   const [making, setMaking] = useState<"boss" | "tracker" | null>(null);
@@ -58,7 +61,8 @@ export function QuestScreen({ game, lists, local, enqueue }: Props) {
   const areaOf = (id: string | null) => game.areas.find((a) => a.id === id);
   const trackers = game.trackers.filter((t) => !t.archived);
 
-  const knight = <KnightScene game={game} covered={!!dialogTask} />;
+  const cls = heroClass(game);
+  const knight = <KnightScene key={cls} game={game} cls={cls} covered={!!dialogTask} joined={joined} onJoined={onJoined} />;
   const makeButton = (what: "boss" | "tracker") => making !== what && (
     <button type="button" className="action" disabled={!online} title={online ? undefined : "Needs a connection"} aria-label={`new ${what}`}
             onClick={() => setMaking(what)}>

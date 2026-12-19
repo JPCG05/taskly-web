@@ -750,8 +750,8 @@ button.clear-done { align-self: flex-start; }
 .quest-screen { gap: 16px; padding: 12px 20px 24px; }
 .quest-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
-/* The knight's camp (KnightScene): a 16:9 night with the three.js canvas, or the SVG drawing, and over it the
-   level's chip and what he celebrates. Night in both themes; the sky and the glow show while the scene loads. */
+/* The hero's scene (KnightScene): 16:9, with the three.js canvas or the picture in its place, and over it the
+   level's chip and what is celebrated. The same in both themes; the class's sky and glow show while it loads. */
 .knight {
   position: relative;
   container-type: inline-size;
@@ -759,10 +759,17 @@ button.clear-done { align-self: flex-start; }
   margin: 0;
   overflow: hidden;
   border-radius: 22px;
+  --camp-sky: #1c1634, #452b45 37%;
+  --camp-land: #0d0a13;
+  --camp-glow: #8a431c;
   background:
-    radial-gradient(ellipse 35% 25% at 52% 76%, #8a431c, transparent),
-    linear-gradient(#1c1634, #452b45 37%, #0d0a13 38%);
+    radial-gradient(ellipse 35% 25% at 52% 76%, var(--camp-glow), transparent),
+    linear-gradient(var(--camp-sky), var(--camp-land) 38%);
 }
+.knight[data-class="mage"] { --camp-sky: #2a1712, #3d2018 22%, #5a2c20 37%; --camp-land: #2c1d2c; --camp-glow: rgb(255 148 54 / 0.5); }
+.knight[data-class="archer"] { --camp-sky: #0f2a30, #1c4248 22%, #3a6a68 37%; --camp-land: #1c1f12; --camp-glow: rgb(255 168 60 / 0.5); }
+.knight[data-class="druid"] { --camp-sky: #8a86c2, #cf8fae 22%, #ffcf96 37%; --camp-land: #5f6a2c; --camp-glow: rgb(255 183 64 / 0.5); }
+.knight[data-class="necromancer"] { --camp-sky: #171434, #3d2c62 22%, #6a4a86 37%; --camp-land: #1c2a30; --camp-glow: rgb(79 232 154 / 0.5); }
 .knight-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .knight-chip {
   position: absolute;
@@ -780,6 +787,7 @@ button.clear-done { align-self: flex-start; }
 .knight-title { max-width: 84%; }
 .knight-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .knight-won.boss .knight-title { gap: 10px; padding: 10px 20px; background: #e0b458; color: #2a1a06; box-shadow: 0 0 32px rgb(255 200 90 / 0.55); font-size: 16px; font-weight: 700; }
+.knight-won.joined .knight-title { background: #e0b458; color: #2a1a06; font-weight: 700; }
 .knight-xp { top: 28%; left: 37.5%; padding: 4px 10px; background: #ffd76a; color: #2a1a06; font-size: 13px; font-weight: 700; animation: knight-xp 1.8s ease-out both; }
 .knight-won.boss .knight-xp { top: 26%; left: 42%; }
 /* The boss's word comes once he's on his feet, half a second in (celebrations.BOSS_RISE_MS). */
@@ -884,6 +892,7 @@ a.encounter-title svg { vertical-align: -1px; }
 .hero-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .hero-level { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--quest-gold); }
 .hero-xp { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hero-class { margin: 0; font-size: 13px; color: var(--muted); }
 .character-sheet > .progress { display: flex; }
 .sheet-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 0; }
 .sheet-stats > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px; border-radius: 16px; background: var(--ground); }

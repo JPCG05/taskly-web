@@ -778,6 +778,13 @@ def test_the_knight_app_reports_its_height_and_follows_the_hosts_theme(client, t
     assert "ui/notifications/host-context-changed" in html and "hostContext" in html
 
 
+def test_the_card_speaks_of_a_hero_not_only_of_the_knight(client, token):
+    html = rpc(client, token, "resources/read", {"uri": "ui://taskly/knight.html"})["contents"][0]["text"]
+    for old in ("Waiting for your knight", "Your knight at his camp", "No knight to show"):
+        assert old not in html
+    assert "Waiting for your hero" in html and "No hero to show" in html
+
+
 def test_planning_and_closing_a_day_answer_with_what_the_card_draws(client, token):
     call(client, token, "create_list", name="Chores")
     work = call(client, token, "set_area", name="Work", emoji="W")

@@ -14,6 +14,7 @@ from .settings import Settings
 # browsers then refuse to run the page's module script.
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("image/webp", ".webp")  # Python 3.12 doesn't know it
 
 
 async def invalid_request(request: Request, exc: RequestValidationError) -> Response:

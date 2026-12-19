@@ -1,19 +1,26 @@
-// The knight at his camp, at the top of the Quest tab. The three.js world (knightWorld.ts) and his scene
-// (knightCamp.ts) are loaded lazily here, so the page's own chunk stays small and three is its own chunk,
-// precached by the service worker. The camp follows the level, the fire the streak (gameRules), and
-// celebrations.ts says what he celebrates: the finished day or a fallen boss, once each, with a chip and the XP
-// earned over the canvas.
+// The hero (the knight, or the class chosen) at the fire, at the top of the Quest tab. The three.js world
+// (knightWorld.ts) and the class's scene (scenes.ts) are loaded lazily here, so the page's own chunk stays small
+// and three is its own chunk, precached by the service worker. The scene follows the level, the fire the streak
+// (gameRules), and celebrations.ts says what is celebrated: the finished day, a fallen boss or a tracker's week,
+// once each, with a chip and the XP earned over the canvas.
+// - A canvas whose world was freed can't have another: whoever draws this gives it key={cls}, so a new class is a
+//   new canvas.
 // - Reduced motion (prefers-reduced-motion, followed live) draws one still frame.
 // - The scene pauses (a still frame, no loop) while the page is hidden or the scene is off screen.
-// - Without WebGL, if the chunk can't load, or if the context is lost, an SVG camp shows instead.
+// - Without WebGL, if a chunk can't load, or if the context is lost, a picture shows instead: an SVG camp for the
+//   knight, a still of level 1 for the others.
 // - A celebration waits until at least half the scene is in view and no dialog is over it, and is written to
 //   localStorage taskly.questSeen once it has played; cut short, it plays again from its start.
+// - joined: the class just chosen. It plays first, in view or not and without counting as seen, and ends with
+//   onJoined(); until the game's copy has that class (the sync can fail) it waits, and holds up nothing.
 import { Swords } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Game } from "./api";
-import { addSeen, bossFellToday, type Celebration, CELEBRATION_MS, celebrationFor, parseSeen } from "./celebrations";
-import { chapter, fireSize } from "./gameRules";
+import { addSeen, bossFellToday, type Celebration, CELEBRATION_MS, celebrationFor, joinedCelebration, parseSeen } from "./celebrations";
+import { chapter, fireSize, type HeroClass } from "./gameRules";
+import { HERO } from "./heroClasses";
 import type { World, WorldState } from "./knightWorld";
+import { loadScene } from "./scenes";
 
 const SEEN = "taskly.questSeen";
 const HALF = 0.5;
@@ -40,12 +47,14 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-// covered: a dialog is open over the page.
-export function KnightScene({ game, covered }: { game: Game; covered: boolean }) {
+// cls: the game's class (heroClass), also its key; covered: a dialog is open over the page.
+type Props = { game: Game; cls: HeroClass; covered: boolean; joined?: HeroClass; onJoined?: () => void };
+
+export function KnightScene({ game, cls, covered, joined, onJoined }: Props) {
   const [seen, setSeen] = useState(readSeen);
-  const celebration = celebrationFor(game, seen);
+  const celebration = joined === cls ? joinedCelebration(cls) : celebrationFor(game, seen);
   const { level } = game.hero;
-  const camp = `Level ${level} · ${chapter(level)}`;
+  const camp = `Level ${level} · ${chapter(level, cls)}`;
   const reduced = useReducedMotion();
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const [onScreen, setOnScreen] = useState(true);
@@ -56,9 +65,10 @@ export function KnightScene({ game, covered }: { game: Game; covered: boolean })
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
 
-  const playing = celebration && pageVisible && inView && !covered && (ready || failed) ? celebration : null;
-  // A tracker's week plays the day's act (the world knows day and boss). A day cleared here counts in the
-  // streak before the server says so.
+  const seeing = inView || celebration?.kind === "joined";
+  const playing = celebration && pageVisible && seeing && !covered && (ready || failed) ? celebration : null;
+  // A tracker's week and a class just chosen play the day's act (the world knows day and boss). A day cleared
+  // here counts in the streak before the server says so.
   const streak = Math.max(game.streak.streak, game.day.cleared ? 1 : 0);
   const state: WorldState = {
     level, fire: fireSize(level, streak, game.streak.best, bossFellToday(game)),
@@ -79,9 +89,9 @@ export function KnightScene({ game, covered }: { game: Game; covered: boolean })
     canvas.addEventListener("webglcontextlost", lost);
     (async () => {
       try {
-        const [{ createWorld }, { buildKnightScene }] = await Promise.all([import("./knightWorld"), import("./knightCamp")]);
+        const [{ createWorld }, build] = await Promise.all([import("./knightWorld"), loadScene(cls)]);
         if (cancelled) return;
-        worldRef.current = createWorld(canvas, stateRef.current, buildKnightScene);
+        worldRef.current = createWorld(canvas, stateRef.current, build);
         setReady(true);
       } catch {
         if (!cancelled) setFailed(true);
@@ -138,15 +148,18 @@ export function KnightScene({ game, covered }: { game: Game; covered: boolean })
   }, []);
 
   // A celebration counts as played once its time has passed with the scene drawn (the world ready, or the
-  // fallback shown) and in view; then he goes back to the fire. What it settles is read at the end: a day
+  // fallback shown) and in view; then the hero goes back to the fire. What it settles is read at the end: a day
   // finished while a boss was being celebrated goes with it.
   const settles = useRef<string[]>([]);
   settles.current = celebration?.settles ?? [];
+  const joinedRef = useRef(onJoined);
+  joinedRef.current = onJoined;
   const event = playing?.event;
   const kind = playing?.kind;
   useEffect(() => {
     if (!event || !kind) return;
     const timer = window.setTimeout(() => {
+      if (kind === "joined") return joinedRef.current?.();
       const next = addSeen(readSeen(), settles.current);
       try {
         localStorage.setItem(SEEN, JSON.stringify(next));
@@ -158,30 +171,32 @@ export function KnightScene({ game, covered }: { game: Game; covered: boolean })
     return () => window.clearTimeout(timer);
   }, [event, kind]);
 
-  const label = `The knight at his camp. ${camp}`;
+  const label = `The ${cls} ${HERO[cls].place}. ${camp}`;
   return (
-    <figure className={`knight${playing ? " celebrating" : ""}`} ref={frameRef} data-slot="knight">
-      {failed ? <CampDrawing level={level} label={label} /> : <canvas ref={canvasRef} className="knight-canvas" role="img" aria-label={label} />}
+    <figure className={`knight${playing ? " celebrating" : ""}`} ref={frameRef} data-slot="knight" data-class={cls}>
+      {!failed ? <canvas ref={canvasRef} className="knight-canvas" role="img" aria-label={label} />
+        : cls === "knight" ? <CampDrawing level={level} label={label} />
+        : <img className="knight-canvas" src={HERO[cls].still} alt={label} />}
       <figcaption className="knight-chip knight-camp">{camp}</figcaption>
-      <div role="status">{playing && <Won key={playing.event} celebration={playing} />}</div>
+      <div role="status">{playing && <Won key={playing.event} celebration={playing} cls={cls} />}</div>
     </figure>
   );
 }
 
-function Won({ celebration: { kind, xp, name } }: { celebration: Celebration }) {
-  const words = kind === "boss" ? "Boss defeated" : kind === "tracker" ? `${name}: week done` : "Day complete";
+function Won({ celebration: { kind, xp, name }, cls }: { celebration: Celebration; cls: HeroClass }) {
+  const words = { day: "Day complete", boss: "Boss defeated", tracker: `${name}: week done`, joined: `You’re ${HERO[cls].a}` }[kind];
   return (
     <div className={`knight-won ${kind}`}>
       <span className="knight-chip knight-title">
-        {kind === "boss" ? <Swords size={18} aria-hidden="true" /> : <span className="knight-dot" />}
+        {kind === "boss" ? <Swords size={18} aria-hidden="true" /> : kind !== "joined" && <span className="knight-dot" />}
         <span className="knight-words">{words}</span>
       </span>
-      <span className="knight-chip knight-xp">+{xp} XP</span>
+      {kind !== "joined" && <span className="knight-chip knight-xp">+{xp} XP</span>}
     </div>
   );
 }
 
-// Without WebGL: the same camp, drawn flat.
+// Without WebGL: the knight's camp, drawn flat.
 function CampDrawing({ level, label }: { level: number; label: string }) {
   const helmed = level >= 10;
   return (
