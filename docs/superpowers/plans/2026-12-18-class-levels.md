@@ -230,12 +230,12 @@ Expected: the new tests FAIL; the rest pass.
 
 - [ ] **Step 4: Unlock by class in `state()`:** area → the area's level as now; else the level of `reward["hero_class"] or "knight"` from `class_levels`. Answer `hero_class` as the Interfaces say.
 
-- [ ] **Step 5: Match and claim in `rewards_after`.** For each reward sent, take the first old one **not taken yet** with the same text (casefold) and level that fits:
-  - sent with an area: an old one with an area. Store `hero_class: None`.
+- [ ] **Step 5: Match and claim in `rewards_after`.** For each reward sent, take the first old one **not taken yet** with the same text (casefold) and level that fits, matching the ones that name an area or a class before the ones that name neither (the answer keeps the order sent):
+  - sent with an area: an old one on the same area (an id and its name are the same area). Store `hero_class: None`.
   - sent with a class: an old one without an area whose class (`or "knight"`) is the same.
-  - sent with neither: any old one without an area. It keeps its stored class; a new one gets the current class (`old_settings["hero_class"] or "knight"`).
+  - sent with neither: any old one without an area. It keeps its stored class; a new one gets the current class: the one the same call sets, else the stored one, else the knight.
 
-  Claiming: an id match first. Else, among those with that text, the first that is unlocked and unclaimed, else the first. "Unlocked" uses the same rule as `state()`; put it in one helper both use. Keep both refusals' words as they are.
+  Claiming: an id match first. Else, among those with that text, the first that is unlocked and unclaimed, else the first unlocked, else the first. "Unlocked" uses the same rule as `state()`; put it in one helper both use. Keep both refusals' words as they are.
 
 - [ ] **Step 6: The tool's words.** `RewardItem.hero_class`: "The class whose level unlocks it; leave out for the current class's, or with an area." `level`: "The level (the class's, or the area's) that unlocks it." `area`: "The area's name; leave out for a class's level." In `update_game_settings`, `hero_class`: "The hero's class: the character and the scene the user sees. Each class has its own XP and level. Leave out to keep."; `rewards`: "each {level (2 or more), area? or hero_class?, text}". In `get_game`'s docstring, say the hero's level is the current class's and `classes` has them all.
 

@@ -55,9 +55,11 @@ The card in Claude and Duet keeps its layout: its level is the current class's.
 
 ## Cases to get right
 
-- **An old page, or an agent, sends the rewards without a class.** A reward already there (same text and level, and like it on an
-  area or not) keeps its class, id and claim. A new one gets the current class. Otherwise one edit from an old page would
-  move every reward.
+- **An old page, or an agent, sends the rewards without a class.** A reward already there keeps its class, id and claim. A new
+  one gets the current class (the new one, when the same call changes it). Otherwise one edit from an old page would move
+  every reward.
+- **Which reward is the same one:** the same text and level, on the same class or the same area. So changing a reward's class or
+  area makes a new one, unclaimed, and removing "Cake" for Work never touches "Cake" for Home.
 - **The same text and level for two classes** are two rewards. Each keeps its own claim. Claiming by that text (agents can)
   takes the one that can be claimed.
 - **Work done as one class, sent after switching.** Changing class sends this device's queue first, so it pays the old class. Another
