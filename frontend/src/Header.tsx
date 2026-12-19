@@ -1,9 +1,10 @@
 // The top of every signed-in screen: the wordmark, the screen tabs (on a phone they're the bar at
 // the bottom, see TabBar), search (opens SearchScreen), who is logged in, the light/dark button and a menu (the burger button)
 // with "Sync" (send waiting changes and download the latest now; the result shows in the status
-// line), "Download" (install as an app), "Change password" and "Log out" (the logout itself lives
-// in App, so it survives the switch to the login screen when the session has expired). On a phone
-// the light/dark choice moves into the menu, so the header stays on one line.
+// line), "Download" (install as an app), "Change class" (the Quest's; ListsPage opens its screen),
+// "Change password" and "Log out" (the logout itself lives in App, so it survives the switch to the
+// login screen when the session has expired). On a phone the light/dark choice moves into the menu,
+// so the header stays on one line.
 import { Menu, Moon, Search, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ChangePassword } from "./ChangePassword";
@@ -19,12 +20,14 @@ type Props = {
   username: string;
   screen: Screen;
   searching: boolean;
+  online: boolean;
   onScreen: (screen: Screen) => void;
   onSearch: () => void;
+  onChangeClass?: () => void; // left out when the game isn't here yet, or is from before classes
   onLogout: () => void;
 };
 
-export function Header({ username, screen, searching, onScreen, onSearch, onLogout }: Props) {
+export function Header({ username, screen, searching, online, onScreen, onSearch, onChangeClass, onLogout }: Props) {
   const wide = useWide();
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -117,6 +120,9 @@ export function Header({ username, screen, searching, onScreen, onSearch, onLogo
                 </button>
                 {!wide && <button type="button" onClick={pick(toggleTheme)}>{themeLabel}</button>}
                 {install !== "installed" && <button type="button" onClick={pick(download)}>Download</button>}
+                {onChangeClass && (
+                  <button type="button" onClick={pick(onChangeClass)} disabled={!online} title={online ? undefined : "Needs a connection"}>Change class</button>
+                )}
                 <button type="button" onClick={pick(() => setChanging(!changing))}>Change password</button>
                 <button type="button" onClick={pick(onLogout)}>Log out</button>
               </div>

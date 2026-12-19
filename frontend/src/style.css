@@ -971,6 +971,86 @@ a.encounter-title svg { vertical-align: -1px; }
 .area-pick .select select { max-width: 170px; padding: 3px 24px 3px 10px; border: 0; background: var(--ground); color: var(--soft); font-size: 12px; font-weight: 600; }
 .area-pick .select svg { right: 8px; width: 12px; height: 12px; }
 
+/* ---------- Class test ---------- */
+
+/* ClassFlowScreen.tsx, in place of the whole page: the start, the questions and the classes. One column on a
+   phone, the picture on top; side by side from 900px. In the light the gold and the links are mixed half with the
+   text's color: on the bare ground they are small words to read. */
+.class-flow {
+  --flow-gold: light-dark(color-mix(in srgb, var(--quest-gold) 50%, var(--text)), var(--quest-gold));
+  --flow-link: light-dark(color-mix(in srgb, var(--link) 50%, var(--text)), var(--link));
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.class-flow .top { position: static; }
+.class-flow .who { margin-left: auto; }
+.class-flow .who-name { margin-right: 0; }
+.class-flow :focus-visible { outline: 3px solid var(--flow-link); outline-offset: 3px; }
+.class-flow h1:focus { outline: none; } /* focused only to be read out */
+.class-flow [aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.class-flow h1 { font-size: 38px; font-weight: 600; line-height: 1.04; letter-spacing: -0.04em; text-wrap: balance; }
+.class-flow p, .flow-answers button, .flow-card-why { text-wrap: balance; }
+.class-flow .error { color: var(--text); font-weight: 500; }
+.class-flow main { display: flex; flex-direction: column; width: 100%; max-width: 1280px; margin: 0 auto; padding: 10px 20px 24px; }
+.class-flow .primary { align-self: flex-start; height: 52px; padding: 0 28px; font-size: 16px; }
+.class-flow .text { align-self: flex-start; min-height: 44px; padding: 0 14px; color: var(--flow-link); font-size: 15px; font-weight: 500; }
+.flow-words { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.flow-lead { font-size: 17px; line-height: 1.4; }
+.flow-earns { color: var(--muted); font-size: 15px; line-height: 1.5; }
+.flow-note { color: var(--muted); font-size: 14px; line-height: 1.45; }
+
+.class-flow .flow-start { gap: 24px; }
+.flow-start h1 { font-size: 42px; line-height: 1.02; }
+.flow-start .flow-words { gap: 22px; }
+.flow-start .flow-lead { color: var(--muted); line-height: 1.5; }
+.flow-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.class-flow .flow-actions .text { align-self: center; }
+.flow-strips { display: grid; flex: none; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; order: -1; height: 350px; }
+.flow-strips img { display: block; width: 100%; height: 100%; min-height: 0; border-radius: 18px; object-fit: cover; object-position: 37% 50%; }
+
+.class-flow .flow-question { gap: 24px; }
+.flow-question h1 { min-height: 62px; font-size: 28px; line-height: 1.1; letter-spacing: -0.03em; }
+.flow-question .flow-words { gap: 14px; }
+.flow-progress { color: var(--flow-gold); font-size: 15px; font-weight: 600; }
+.flow-answers { display: flex; flex-direction: column; gap: 10px; }
+.flow-answers button {
+  min-height: 54px;
+  padding: 10px 18px;
+  border: 1.5px solid var(--outline);
+  border-radius: 20px;
+  background: var(--raised);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+}
+.flow-answers button[aria-pressed="true"] { border-color: var(--flow-gold); box-shadow: inset 0 0 0 1px var(--flow-gold); }
+.flow-question .text { margin-left: -14px; }
+.flow-seat { display: block; flex: none; order: -1; width: 100%; height: 200px; border-radius: 28px; background: #17131d; }
+.flow-fire { transform: scale(0.85); transform-origin: 280px 552px; } /* the last one fits the low picture */
+.flow-flames { transform-box: fill-box; transform-origin: 50% 100%; animation: flow-flicker 1.1s ease-in-out infinite alternate; }
+@keyframes flow-flicker { to { transform: scale(0.94, 1.07); } }
+@media (prefers-reduced-motion: reduce) { .flow-flames { animation: none; } }
+
+.class-flow .flow-classes { gap: 28px; padding-bottom: 28px; }
+.flow-shown { display: flex; flex-direction: column; gap: 20px; }
+.flow-shown > img { display: block; flex: none; width: 100%; aspect-ratio: 16 / 9; border-radius: 28px; object-fit: cover; }
+.flow-shown .primary { margin-top: 4px; }
+.flow-others { display: flex; flex-direction: column; gap: 12px; }
+.flow-others h2 { font-size: 18px; font-weight: 600; line-height: 1.2; }
+.flow-cards { display: grid; gap: 14px; }
+.flow-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px; border-radius: 26px; background: var(--raised); text-align: left; }
+.flow-card img { display: block; flex: none; width: 116px; height: 84px; border-radius: 17px; object-fit: cover; object-position: 34% 62%; }
+.flow-card-words { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 4px; }
+.flow-card-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 18px; font-weight: 600; line-height: 1.25; }
+.flow-mark { color: var(--flow-gold); font-size: 14px; }
+.flow-card-why { color: var(--muted); font-size: 14px; line-height: 1.4; }
+/* Not on a touch screen: there the next question's answer under the finger would look chosen. */
+@media (hover: hover) {
+  .flow-answers button:hover, .flow-card:hover { background: color-mix(in srgb, var(--link) 14%, var(--raised)); }
+}
+
 /* ---------- Desktop ---------- */
 
 @media (min-width: 900px) {
@@ -1062,6 +1142,28 @@ a.encounter-title svg { vertical-align: -1px; }
   .card .quest-card-head h2 { font-size: 19px; }
   .quest-title, .boss-title, .tracker-name, .encounter-title { font-size: 16px; }
   .hero-level { font-size: 30px; }
+
+  .class-flow .top { padding-inline: 48px; }
+  .class-flow main { flex: 1; padding: 12px 48px 48px; }
+  .class-flow .flow-start, .class-flow .flow-question { flex-direction: row; gap: 56px; }
+  .class-flow .flow-start { align-items: center; }
+  .flow-start .flow-words, .flow-question .flow-words, .flow-shown .flow-words { flex: 1; }
+  .flow-start h1 { font-size: clamp(42px, 4.85vw, 62px); }
+  .flow-lead { font-size: 19px; }
+  .flow-strips { gap: 10px; order: 0; width: 60%; height: min(590px, calc(100dvh - 150px)); min-height: 360px; }
+  .flow-strips img { border-radius: 26px; }
+  .flow-question .flow-words { justify-content: center; gap: 18px; }
+  .flow-question h1 { min-height: 88px; font-size: 40px; }
+  .flow-answers button { min-height: 64px; padding: 12px 24px; border-radius: 24px; font-size: 18px; }
+  .flow-seat { order: 0; align-self: center; width: 38%; height: min(660px, calc(100dvh - 140px)); min-height: 480px; }
+  .flow-fire { transform: none; }
+  .class-flow .flow-classes { justify-content: center; gap: 26px; padding: 6px 48px 30px; }
+  .flow-shown { flex-direction: row; align-items: center; gap: 44px; }
+  .flow-shown > img { width: 52%; }
+  .flow-shown h1 { font-size: clamp(38px, 3.9vw, 50px); }
+  .flow-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .flow-card { flex-direction: column; align-items: stretch; padding: 12px 12px 16px; }
+  .flow-card img { width: 100%; height: 118px; object-position: 50% 62%; }
 }
 
 /* Five tabs on the narrowest phones (360px): a little less room around the bar and its labels. */

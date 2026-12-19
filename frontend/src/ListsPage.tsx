@@ -2,10 +2,16 @@
 // search (over the screen while open), and on a phone the tab bar. The lists come from the device's
 // copy (works offline); task changes queue up and sync, list and member changes go straight to the
 // server and need a connection. The Quest draws the device's copy of the game with the queue on top.
-import { useEffect, useState, type ReactNode } from "react";
+// The class test (ClassFlowScreen) takes the place of all of it: it opens by itself, once, as the page opens for
+// an account without a class, and from the menu's "Change class".
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { Game } from "./api";
 import { BoardScreen } from "./BoardScreen";
 import { Empty } from "./Chrome";
+import { asksForClass } from "./classFlow";
+import { ClassFlow } from "./ClassFlowScreen";
 import { FocusScreen } from "./FocusScreen";
+import type { HeroClass } from "./gameRules";
 import { applyGameQueue } from "./gameView";
 import { Header, TabBar } from "./Header";
 import { ListScreen } from "./ListScreen";
@@ -32,6 +38,10 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   const [timer, act] = useTimer();
   const [searching, setSearching] = useState(false);
   const [found, setFound] = useState<string | null>(null); // a task opened from search, highlighted for a moment
+  const [openedAt] = useState(() => Date.now());
+  const [choosing, setChoosing] = useState<"test" | "switch" | null>(null); // the class test, or changing class
+  const asked = useRef(false); // the test opens once per page load, even if the copy of the game stays behind
+  const [joined, setJoined] = useState<HeroClass>(); // the class just chosen, until the Quest has celebrated it
 
   useEffect(() => {
     if (!found) return;
@@ -42,6 +52,14 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   useEffect(() => {
     if (local?.sync.loggedOut) onSessionLost();
   }, [local, onSessionLost]);
+
+  // Before the first paint with the new game, so no tab shows first. Someone already searching isn't interrupted.
+  const asks = !!local && asksForClass(local.game, local.sync.connection, openedAt);
+  useLayoutEffect(() => {
+    if (!asks || asked.current || choosing || searching) return;
+    asked.current = true;
+    setChoosing("test");
+  }, [asks]);
 
   // The timer forgets the tasks that are gone, each time the device's copy changes.
   useEffect(() => {
@@ -76,7 +94,15 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     setFound(taskId);
   }
 
+  function chosen(cls: HeroClass | null) {
+    setChoosing(null);
+    if (!cls) return;
+    setJoined(cls);
+    show("quest"); // from its top, where the new character celebrates
+  }
+
   let content: ReactNode = null;
+  let game: Game | undefined;
   if (local && !local.stored) {
     // The first download hasn't arrived yet: the status line says why.
     content = (
@@ -86,7 +112,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     );
   } else if (local?.stored) {
     const view = applyQueue(local.stored.data, local.queue);
-    const game = local.game && applyGameQueue(local.game.data, local.queue, view);
+    game = local.game && applyGameQueue(local.game.data, local.queue, view);
     const marks = questMarks(game, new Date()); // today's quests and the bosses, marked on every screen
     const current = view.lists.find((list) => list.id === pickList(view.lists, selected));
     if (searching) {
@@ -110,7 +136,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
       );
     } else if (screen === "quest") {
       // The game needs no list, so this comes before the "No lists yet" guard.
-      content = <QuestScreen game={game} lists={view.lists} local={local} enqueue={enqueue} />;
+      content = <QuestScreen game={game} lists={view.lists} local={local} enqueue={enqueue} joined={joined} onJoined={() => setJoined(undefined)} />;
     } else if (!current) {
       content = (
         <div className="screen list-screen">
@@ -124,9 +150,19 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     }
   }
 
+  if (choosing && game) return <ClassFlow mode={choosing} game={game} username={username} onDone={chosen} />;
   return (
     <>
-      <Header username={username} screen={screen} searching={searching} onScreen={show} onSearch={() => setSearching(!searching)} onLogout={onLogout} />
+      <Header
+        username={username}
+        screen={screen}
+        searching={searching}
+        online={local?.sync.connection !== "offline"}
+        onScreen={show}
+        onSearch={() => setSearching(!searching)}
+        onChangeClass={game?.settings?.hero_class !== undefined ? () => setChoosing("switch") : undefined}
+        onLogout={onLogout}
+      />
       {notes}
       <main className="content">{content}</main>
       {!wide && <TabBar screen={screen} onScreen={show} />}
