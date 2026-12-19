@@ -1,5 +1,7 @@
 # Hero classes and the class test (looks and matrix approved 2026-12-18)
 
+Level and XP per class: replaced by `2026-12-18-class-levels-design.md`.
+
 **Why.** Everyone in the Quest is the knight. The user and their brother want classes to pick from, and a short
 personality test that suggests one ("You sound like an archer"), with the others one tap away.
 
