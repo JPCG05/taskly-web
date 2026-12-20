@@ -66,7 +66,7 @@ def _stamp(moment: datetime) -> str:
 
 def start_sign_in(conn: sqlite3.Connection, user_id: int, verifier: str) -> str:
     state = secrets.token_urlsafe(32)
-    expires = _stamp(datetime.now(timezone.utc) + STATE_LIFETIME)
+    expires = _stamp(_utcnow() + STATE_LIFETIME)
     with conn:
         conn.execute(f"DELETE FROM google_states WHERE expires_at < {NOW}")
         conn.execute("INSERT INTO google_states (state_hash, user_id, verifier, expires_at) VALUES (?, ?, ?, ?)",
@@ -136,7 +136,9 @@ def disconnect(conn: sqlite3.Connection, google: Google | None, key: str, user_i
     kept current. Called by Disconnect, and wherever agents are disconnected (a password change, the admin's
     reset-password, disable-user and revoke-sessions). False if there was none, or if this server can't
     revoke it (Google isn't set up here): then the row stays, unused, so a server set up again revokes it.
-    A token the key can't read any more can't be revoked by anyone here, and goes."""
+    A token the key can't read any more can't be revoked by anyone here, and goes. When Google can't be
+    reached, the connection still ends at once (nothing syncs any more) and its sealed token waits in
+    google_revocations, which every sync pass tries again (retry_revocations) until Google confirms."""
     row = account(conn, user_id)
     if row is None or google is None or not key:
         return False
@@ -144,12 +146,56 @@ def disconnect(conn: sqlite3.Connection, google: Google | None, key: str, user_i
         token = unseal(key, row["refresh_token"])
     except Problem:
         token = None
-    if token is not None and not google.revoke(token):
-        log.warning("Google didn't confirm revoking user %s's access; forgetting it anyway", user_id)
+    revoked = token is None or google.revoke(token)
     with conn:
         conn.execute("DELETE FROM google_accounts WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM google_states WHERE user_id = ?", (user_id,))
+        if not revoked:
+            conn.execute("INSERT INTO google_revocations (refresh_token, next_at) VALUES (?, ?)",
+                         (row["refresh_token"], _stamp(_utcnow() + REVOKE_WAIT)))
+    if not revoked:
+        log.warning("Google didn't confirm revoking user %s's access; trying again in the background", user_id)
     return True
+
+
+REVOKE_WAIT = timedelta(minutes=1)  # before the first retry; doubles up to REVOKE_MAX_WAIT
+REVOKE_MAX_WAIT = timedelta(hours=1)
+REVOKE_GIVE_UP = timedelta(days=30)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def retry_revocations(conn: sqlite3.Connection, google: Google, key: str, now: datetime | None = None) -> int:
+    """Try again to revoke the disconnected tokens that are due. Returns how many Google confirmed. One still
+    refused after 30 days is given up on, with a warning: by then it can be removed by hand in the Google
+    account (Security, Third-party connections)."""
+    now = now or _utcnow()
+    confirmed = 0
+    due = conn.execute("SELECT id, refresh_token, tries, created_at FROM google_revocations WHERE next_at <= ?",
+                       (_stamp(now),)).fetchall()
+    for row in due:
+        try:
+            token = unseal(key, row["refresh_token"])
+        except Problem:
+            token = None
+        if token is None or google.revoke(token):
+            with conn:
+                conn.execute("DELETE FROM google_revocations WHERE id = ?", (row["id"],))
+            confirmed += token is not None
+            continue
+        created = datetime.strptime(row["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        if now - created >= REVOKE_GIVE_UP:
+            log.warning("gave up revoking a disconnected Google token after 30 days")
+            with conn:
+                conn.execute("DELETE FROM google_revocations WHERE id = ?", (row["id"],))
+            continue
+        wait = min(REVOKE_WAIT * 2 ** row["tries"], REVOKE_MAX_WAIT)
+        with conn:
+            conn.execute("UPDATE google_revocations SET tries = tries + 1, next_at = ? WHERE id = ?",
+                         (_stamp(now + wait), row["id"]))
+    return confirmed
 
 
 def _set_problem(conn: sqlite3.Connection, user_id: int, problem: str | None) -> None:
@@ -261,6 +307,7 @@ class Syncer:
         now = time.monotonic() if now is None else now
         changed = 0
         with closing(db.connect(self.db_path)) as conn:
+            retry_revocations(conn, self.google, self.key)
             users = [r["user_id"] for r in conn.execute("SELECT user_id FROM google_accounts WHERE problem IS NULL"
                                                         " OR problem NOT LIKE 'gone:%'")]
             for user_id in users:

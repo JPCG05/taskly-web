@@ -437,8 +437,46 @@ def test_a_server_without_google_keeps_a_connection_it_cannot_revoke(client, fak
     assert fake.revoked == ["refresh-1"]
 
 
-def test_disconnecting_while_google_is_down_still_forgets(app, client, fake, settings):
+def test_disconnecting_while_google_is_down_ends_it_now_and_revokes_later(app, client, fake, settings):
+    from datetime import datetime, timedelta, timezone
     connect(client, fake)
+    working = fake.handler
     app.state.google.http._transport = httpx2.MockTransport(lambda request: httpx2.Response(503))
     assert client.delete("/api/google").status_code == 204
-    assert client.get("/api/google").json()["connected"] is False
+    assert client.get("/api/google").json()["connected"] is False  # nothing syncs from now on
+    with closing(db.connect(settings.db_path)) as conn:
+        (waiting,) = conn.execute("SELECT refresh_token, tries FROM google_revocations").fetchall()
+        assert "refresh-1" not in waiting["refresh_token"]  # still sealed
+        now = datetime.now(timezone.utc)
+        google = app.state.google
+        assert calendar_sync.retry_revocations(conn, google, KEY, now) == 0  # not due yet
+        assert calendar_sync.retry_revocations(conn, google, KEY, now + timedelta(minutes=2)) == 0  # still down
+        assert conn.execute("SELECT tries FROM google_revocations").fetchone()[0] == 2
+        assert calendar_sync.retry_revocations(conn, google, KEY, now + timedelta(minutes=3)) == 0  # waits 4 now
+        google.http._transport = httpx2.MockTransport(working)
+        assert calendar_sync.retry_revocations(conn, google, KEY, now + timedelta(minutes=7)) == 1
+        assert conn.execute("SELECT COUNT(*) FROM google_revocations").fetchone()[0] == 0
+    assert fake.revoked == ["refresh-1"]
+
+
+def test_a_revocation_is_given_up_after_30_days(app, client, fake, settings):
+    from datetime import datetime, timedelta, timezone
+    connect(client, fake)
+    app.state.google.http._transport = httpx2.MockTransport(lambda request: httpx2.Response(503))
+    client.delete("/api/google")
+    with closing(db.connect(settings.db_path)) as conn:
+        later = datetime.now(timezone.utc) + timedelta(days=31)
+        calendar_sync.retry_revocations(conn, app.state.google, KEY, later)
+        assert conn.execute("SELECT COUNT(*) FROM google_revocations").fetchone()[0] == 0
+
+
+def test_the_sync_pass_retries_revocations(app, client, fake, settings, monkeypatch):
+    connect(client, fake)
+    app.state.google.http._transport = httpx2.MockTransport(lambda request: httpx2.Response(503))
+    client.delete("/api/google")
+    app.state.google.http._transport = httpx2.MockTransport(fake.handler)
+    with closing(db.connect(settings.db_path)) as conn:
+        conn.execute("UPDATE google_revocations SET next_at = '2000-01-01T00:00:00Z'")
+        conn.commit()
+    sync(app, settings)
+    assert fake.revoked == ["refresh-1"]

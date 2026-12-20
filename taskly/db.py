@@ -294,7 +294,7 @@ MIGRATIONS = [
     """,
     # 17: Google Calendar, Taskly to Google (calendar_sync.py). A user's Google connection with its refresh token
     # encrypted (the key is in .env, never here), the sign-ins under way, which of their own calendars each list
-    # goes to, and the event made for each task. calendar_events has no foreign key to tasks: a deleted task's
+    # goes to, the event made for each task, and the disconnected tokens Google hasn't confirmed revoking yet. calendar_events has no foreign key to tasks: a deleted task's
     # row is how the sync knows to delete its event.
     """
     CREATE TABLE google_accounts (
@@ -327,6 +327,13 @@ MIGRATIONS = [
         sent_hash   TEXT    NOT NULL,
         synced_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
         PRIMARY KEY (user_id, task_id)
+    );
+    CREATE TABLE google_revocations (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        refresh_token TEXT    NOT NULL,
+        tries         INTEGER NOT NULL DEFAULT 1,
+        next_at       TEXT    NOT NULL,
+        created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
     );
     """,
 ]

@@ -38,7 +38,9 @@ verification: a domain of our own in Search Console, a privacy policy there and 
 - What goes to Google: the title (a check mark first when done), the day or time, a link to the site.
   Notes only for a list with "Send notes" on. Never checklists, Quest data or other people's names.
 - Disconnect, a password change and the admin's `reset-password`, `disable-user` and `revoke-sessions`
-  revoke the token at Google and delete it.
+  revoke the token at Google and delete it. The connection ends at once; if Google can't be reached, the
+  still-encrypted token waits in `google_revocations` and the sync retries (1 minute, doubling to an hour)
+  until Google confirms, giving up after 30 days with a warning.
 - Nothing logs a token, a code or Google's error text; only the status and its short reason code.
 - Release 2's push channels will carry a per-channel secret, checked on every ping; a ping carries no
   data, so Taskly asks Google itself.

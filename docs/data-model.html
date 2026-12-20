@@ -416,7 +416,7 @@ const MODEL = {
     14: { text: "`encounters.url` may be empty: a side quest the person writes on the page needs no link. SQLite can't change a CHECK, so the table was made again with its rows; its columns are the same." },
     15: { text: "Bosses may have an optional deadline; when it passes an active boss fails, but its task stays open. SQLite can't change a CHECK, so the table was made again with its rows; existing bosses have no deadline." },
     16: { text: "Each class has its own XP: `xp_ledger.hero_class` is the class that earned it. Everything earned before is the knight's." },
-    17: { text: "The current schema. Google Calendar, Taskly to Google: `google_accounts` (a person's connection, its refresh token encrypted with a key kept outside the database), `google_states` (sign-ins under way), `list_calendars` (which of their own calendars a list goes to) and `calendar_events` (the event made for each task). Nothing existing changed." },
+    17: { text: "The current schema. Google Calendar, Taskly to Google: `google_accounts` (a person's connection, its refresh token encrypted with a key kept outside the database), `google_states` (sign-ins under way), `list_calendars` (which of their own calendars a list goes to) and `calendar_events` (the event made for each task) and `google_revocations` (disconnected tokens Google hasn't confirmed revoking yet). Nothing existing changed." },
   },
   tables: [
     {
@@ -833,6 +833,19 @@ const MODEL = {
         { name: "synced_at", sql: "TEXT NOT NULL DEFAULT now" },
       ],
       code: "`calendar_sync.sync_account`",
+    },
+    {
+      id: "google_revocations", since: 17, x: 824, y: 2650,
+      short: "disconnected tokens still to revoke",
+      about: "A connection ends at once on Disconnect (or a password change). If Google couldn't be reached to revoke its token, the token waits here and every sync pass tries again until Google confirms.",
+      columns: [
+        { name: "id", sql: "INTEGER PRIMARY KEY AUTOINCREMENT" },
+        { name: "refresh_token", sql: "TEXT NOT NULL", note: "Still encrypted with `GOOGLE_TOKEN_KEY`; no user: it syncs nothing." },
+        { name: "tries", sql: "INTEGER NOT NULL DEFAULT 1" },
+        { name: "next_at", sql: "TEXT NOT NULL", note: "1 minute after the first try, doubling up to an hour." },
+        { name: "created_at", sql: "TEXT NOT NULL DEFAULT now", note: "Given up on, with a warning, after 30 days." },
+      ],
+      code: "`calendar_sync.disconnect`, `retry_revocations`",
     },
   ],
   // from: the referencing column (many), to: the referenced key (one).

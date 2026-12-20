@@ -294,7 +294,9 @@ calendar" by default), and any member can sync a shared list to a calendar of th
 within a few seconds. Only the title, the day or time and a link to Taskly go to Google; tick "Send the
 tasks' notes too" for the notes. **Disconnect** (or changing your password, or the admin's
 `reset-password`, `disable-user` and `revoke-sessions`) revokes Taskly's access at Google; the events stay
-on the calendar.
+on the calendar. The connection ends at once either way; if Google can't be reached just then, the server
+keeps the (still encrypted) token and tries to revoke it again, from a minute later up to every hour, until
+Google confirms (it gives up after 30 days, with a warning in the log).
 
 **What Taskly may do in your Google account:** only `calendar.events.owned` (events on calendars you own)
 and `calendar.calendarlist.readonly` (your calendars' names, for the picker). So a calendar someone else
