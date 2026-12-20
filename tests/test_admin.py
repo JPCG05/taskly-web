@@ -139,3 +139,59 @@ def test_disabling_an_owner_hands_their_lists_over(settings, capsys):
     assert "Groceries now belongs to tom" in capsys.readouterr().out
     with open_db(settings) as conn:
         assert lists.role(conn, list_id, tom["id"]) == "owner"
+
+
+def test_delete_user_removes_the_account_and_what_is_only_theirs(settings, capsys):
+    from fastapi.testclient import TestClient
+
+    from taskly import reminders
+    from taskly.main import create_app
+    from conftest import login, new_list, new_task
+
+    maria, tom = add_user(settings, "maria"), add_user(settings, "tom")
+    with TestClient(create_app(settings)) as as_maria, TestClient(create_app(settings)) as as_tom:
+        login(as_maria, "maria")
+        login(as_tom, "tom")
+        alone = new_list(as_maria, "Diary")
+        new_task(as_maria, alone["id"], "Secret")
+        shared = new_list(as_maria, "Shared")
+        as_maria.post(f"/api/lists/{shared['id']}/members", json={"username": "tom"})
+        toms = new_list(as_tom, "Tom's")
+        as_tom.post(f"/api/lists/{toms['id']}/members", json={"username": "maria"})
+        added = new_task(as_maria, toms["id"], "Added by Maria")
+        as_maria.patch(f"/api/tasks/{added['id']}", json={"status": "done"})
+        as_maria.get("/api/game")  # her Quests list and game profile
+        as_maria.put(f"/api/game/days/2026-12-22/quests/{added['id']}", json={})
+    with open_db(settings) as conn:
+        reminders.subscribe(conn, maria["id"], "https://fcm.googleapis.com/fcm/send/x", "p", "a", "https://t", None)
+    connect_an_agent(settings, maria)
+
+    assert run(settings, "delete-user", "maria", prompt=answers("mari")) == 1  # asks first
+    assert run(settings, "delete-user", "maria", prompt=answers("maria")) == 0
+    out = capsys.readouterr().out
+    assert "Shared now belongs to tom." in out and "Deleted lists: Diary, Quests" in out
+    with open_db(settings) as conn:
+        assert users.find_user(conn, "maria") is None
+        names = {r["name"]: r["owner_id"] for r in conn.execute("SELECT name, owner_id FROM lists")}
+        assert names == {"Shared": tom["id"], "Tom's": tom["id"]}
+        assert conn.execute("SELECT created_by, done_by FROM tasks WHERE title = 'Added by Maria'").fetchone()[:] == (None, None)
+        assert conn.execute("SELECT COUNT(*) FROM tasks WHERE title = 'Secret'").fetchone()[0] == 0
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        for table in tables:
+            columns = [c[1] for c in conn.execute(f"PRAGMA table_info({table})")]
+            for column in ("user_id", "owner_id", "created_by", "done_by"):
+                if column in columns:
+                    left = conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {column} = ?", (maria["id"],)).fetchone()[0]
+                    assert left == 0, (table, column)
+
+
+def test_a_password_reset_stops_reminders_on_every_device(settings):
+    from taskly import reminders
+
+    maria = add_user(settings, "maria")
+    with open_db(settings) as conn:
+        reminders.subscribe(conn, maria["id"], "https://fcm.googleapis.com/fcm/send/x", "p", "a", "https://t", None)
+    assert run(settings, "reset-password", "maria", prompt=answers("a new password", "a new password")) == 0
+    with open_db(settings) as conn:
+        assert reminders.devices(conn, maria["id"]) == []

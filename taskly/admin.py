@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable
 from contextlib import closing
 
-from . import calendar_sync, db, gcal, lists, oauth, sessions, users
+from . import calendar_sync, db, gcal, lists, oauth, reminders, sessions, users
 from .settings import Settings
 
 
@@ -49,9 +49,10 @@ def add_user(conn, args, prompt) -> None:
 
 
 def _log_out(conn, user: dict, settings: Settings) -> str:
-    """End a user's sessions and disconnect their agents (MCP connectors) and Google Calendar."""
+    """End a user's sessions and disconnect their agents (MCP connectors), reminders and Google Calendar."""
     ended = sessions.delete_user_sessions(conn, user["id"])
     disconnected = oauth.delete_user_grants(conn, user["id"])
+    reminders.forget_user(conn, user["id"])
     google = gcal.Google(settings.google_client_id, settings.google_client_secret) if settings.google_enabled else None
     try:
         calendar = calendar_sync.disconnect(conn, google, settings.google_token_key, user["id"])
@@ -89,6 +90,30 @@ def revoke_sessions(conn, args, prompt) -> None:
     print(f"{user['username']}: {_log_out(conn, user, args.settings)}.")
 
 
+def delete_user(conn, args, prompt) -> None:
+    """For good, as the privacy page promises: log out everywhere and revoke Google, hand each shared list the
+    user owns to its next member (their lists with nobody else go, with their tasks), leave the lists of
+    others, and delete the account and everything that is only theirs (game, settings, devices, links)."""
+    user = _user(conn, args.name)
+    if prompt(f"Type {user['username']} to delete the account and its data for good: ").strip() != user["username"]:
+        raise AdminError("Not deleted")
+    logged_out = _log_out(conn, user, args.settings)
+    for name, heir in lists.hand_over(conn, user["id"]):
+        print(f"{name} now belongs to {heir}.")
+    own = [r["name"] for r in conn.execute("SELECT name FROM lists WHERE owner_id = ? ORDER BY name", (user["id"],))]
+    with conn:
+        conn.execute("DELETE FROM lists WHERE owner_id = ?", (user["id"],))  # their tasks go with them
+        conn.execute("DELETE FROM list_members WHERE user_id = ?", (user["id"],))
+        # On lists that stay, tasks they added or finished stay too, without their name.
+        conn.execute("UPDATE tasks SET created_by = NULL WHERE created_by = ?", (user["id"],))
+        conn.execute("UPDATE tasks SET done_by = NULL WHERE done_by = ?", (user["id"],))
+        conn.execute("UPDATE day_quests SET done_by = NULL WHERE done_by = ?", (user["id"],))
+        conn.execute("DELETE FROM users WHERE id = ?", (user["id"],))  # the rest goes by ON DELETE CASCADE
+    if own:
+        print(f"Deleted lists: {', '.join(own)}")
+    print(f"Deleted {user['username']}; {logged_out}.")
+
+
 def list_users(conn, args, prompt) -> None:
     for user in users.list_users(conn):
         state = "disabled" if user["disabled_at"] else "active"
@@ -102,6 +127,7 @@ COMMANDS = {
     "disable-user": (disable_user, "block logins, log out everywhere, disconnect agents"),
     "enable-user": (enable_user, "allow logins again"),
     "revoke-sessions": (revoke_sessions, "log a user out everywhere and disconnect their agents"),
+    "delete-user": (delete_user, "delete an account and its data for good (asks first)"),
     "list-users": (list_users, "show every account"),
 }
 

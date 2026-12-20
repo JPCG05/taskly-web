@@ -148,7 +148,8 @@ locally (`.venv\Scripts\python.exe -m taskly.admin …`):
 | Set a new password (also logs them out everywhere and disconnects their agents) | `reset-password maria` |
 | Block someone (logs them out, disconnects their agents; their name stays on what they did) | `disable-user maria` |
 | Let them back in | `enable-user maria` |
-| Log someone out everywhere and disconnect their agents (a lost phone) | `revoke-sessions maria` |
+| Log someone out everywhere and disconnect their agents, reminders and Google (a lost phone) | `revoke-sessions maria` |
+| Delete an account for good, as the privacy page promises (asks for the name again; their own lists go, shared ones pass on, Google is revoked) | `delete-user maria` |
 | See everyone, with their sessions and connected agents | `list-users` |
 
 A list without an owner (the old list "Taskly", if it was migrated before any account existed) goes to the next account created. Disabling someone hands each list they own to the active member who joined it earliest; with no other active member, the list keeps its (disabled) owner.

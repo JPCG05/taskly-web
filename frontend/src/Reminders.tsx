@@ -1,7 +1,7 @@
 // The Reminders panel, from the header's menu: turn notifications on or off on this device, send a test, and
 // choose which reminders come (the user's, for every device): when a timed task is due, the morning summary
 // at a time of their choosing, and the debrief nudge at the Quest's debrief time. Needs a connection.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { reminderMessage as messageOf } from "./messages";
 import { deviceHint, deviceState, loadSettings, saveSettings, test, turnOff, turnOn, type DeviceState, type ReminderSettings } from "./push";
 
@@ -11,6 +11,8 @@ export function Reminders({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [time, setTime] = useState<string | null>(null); // the morning time being typed, saved when the field is left
+  const latest = useRef(0); // the newest save: an older answer arriving after it is ignored
 
   useEffect(() => {
     void deviceState().then(setState);
@@ -45,10 +47,28 @@ export function Reminders({ onDone }: { onDone: () => void }) {
     setNote("Sent. It should pop up in a few seconds.");
   });
 
-  const change = (changes: Partial<ReminderSettings>) => run(async () => {
-    if (settings) setSettings({ ...settings, ...changes }); // at once; the answer follows
-    setSettings(await saveSettings(changes));
-  });
+  // A switch shows its new state at once and goes back if the save fails. Saving doesn't disable the fields,
+  // which would take the focus from the one being used.
+  async function change(changes: Partial<ReminderSettings>) {
+    if (!settings) return;
+    const before = settings;
+    const mine = ++latest.current;
+    setSettings({ ...settings, ...changes });
+    setError(null);
+    setNote(null);
+    try {
+      const saved = await saveSettings(changes);
+      if (mine === latest.current) setSettings(saved);
+    } catch (e) {
+      if (mine === latest.current) setSettings(before);
+      setError(messageOf(e));
+    }
+  }
+
+  function saveTime() {
+    if (settings && time && time !== settings.morning_at) void change({ morning_at: time });
+    setTime(null);
+  }
 
   return (
     <section className="card panel stack" aria-label="Reminders">
@@ -76,7 +96,8 @@ export function Reminders({ onDone }: { onDone: () => void }) {
           {settings.morning && (
             <label className="reminder-at">
               At
-              <input type="time" value={settings.morning_at} onChange={(e) => e.target.value && change({ morning_at: e.target.value })} />
+              <input type="time" value={time ?? settings.morning_at} onChange={(e) => setTime(e.target.value)} onBlur={saveTime}
+                onKeyDown={(e) => e.key === "Enter" && saveTime()} />
             </label>
           )}
           <label className="reminder-option">
