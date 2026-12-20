@@ -181,7 +181,7 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <p class="lede">What the server keeps in its one SQLite file, how the tables point at each other, and what a phone keeps of it.</p>
   <dl class="facts">
     <div><dt>File</dt><dd><code>/data/taskly.db</code> (<code>~/taskly/data</code> on the VM)</dd></div>
-    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 16</code></dd></div>
+    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 17</code></dd></div>
     <div><dt>Journal</dt><dd><code>journal_mode = WAL</code></dd></div>
     <div><dt>Foreign keys</dt><dd><code>ON</code>, set on every connection</dd></div>
     <div><dt>Times</dt><dd><code>2026-09-28T12:00:00Z</code>: UTC text, set by SQLite</dd></div>
@@ -208,7 +208,8 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
         <button type="button" data-version="13" aria-pressed="false">13 · planned days</button>
         <button type="button" data-version="14" aria-pressed="false">14 · own side quests</button>
         <button type="button" data-version="15" aria-pressed="false">15 · boss deadlines</button>
-        <button type="button" data-version="16" aria-pressed="true">16 · class XP</button>
+        <button type="button" data-version="16" aria-pressed="false">16 · class XP</button>
+        <button type="button" data-version="17" aria-pressed="true">17 · reminders</button>
       </div>
     </div>
     <p class="version-note" id="version-note"></p>
@@ -386,14 +387,14 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <textarea id="svg-out" readonly hidden aria-label="The diagram as SVG"></textarea>
 </section>
 
-<footer class="foot">Drawn from <code>taskly/db.py</code> at schema 16, December 2026.</footer>
+<footer class="foot">Drawn from <code>taskly/db.py</code> at schema 17, December 2026.</footer>
 </main>
 
 <script id="model">
 // The schema as data. The page and docs/data-model.svg are both drawn from it.
 // since/until: the schema versions (PRAGMA user_version) a table, column or reference exists in.
 const MODEL = {
-  version: 16,
+  version: 17,
   // From schema 4 the OAuth tables need a band below the others, and from schema 12 the Quest tables another.
   canvas: { width: 1160, height: 700, tall: { since: 4, height: 1210 }, taller: { since: 12, height: 2600 } },
   versions: {
@@ -412,7 +413,8 @@ const MODEL = {
     13: { text: "`days.planned_at`: when a day was first planned. Finishing a task clears a day only once it has been planned, so a quest carried to tomorrow and finished early doesn't clear tomorrow before its plan. Existing days have none." },
     14: { text: "`encounters.url` may be empty: a side quest the person writes on the page needs no link. SQLite can't change a CHECK, so the table was made again with its rows; its columns are the same." },
     15: { text: "Bosses may have an optional deadline; when it passes an active boss fails, but its task stays open. SQLite can't change a CHECK, so the table was made again with its rows; existing bosses have no deadline." },
-    16: { text: "The current schema. Each class has its own XP: `xp_ledger.hero_class` is the class that earned it. Everything earned before is the knight's." },
+    16: { text: "Each class has its own XP: `xp_ledger.hero_class` is the class that earned it. Everything earned before is the knight's." },
+    17: { text: "The current schema. Reminders as notifications: `push_subscriptions` (one per device that turned them on), `reminder_settings`, `reminders_sent` (so nothing goes twice) and `server_keys` (the server's push key). Nothing existing changed." },
   },
   tables: [
     {
@@ -771,6 +773,58 @@ const MODEL = {
       ],
       indexes: [{ name: "xp_ledger_user_day", on: "user_id, day" }],
       code: "`game.py`; the amounts are in `game_rules.py`",
+    },
+    {
+      id: "push_subscriptions", since: 17, x: 64, y: 1900,
+      short: "a device that gets reminders",
+      about: "One row per device (browser) that turned reminders on: its address at its push service (Google's for Chrome, Microsoft's for Edge) and the keys the reminders are encrypted for. The address is the browser's own, so someone else signing in on that browser takes the row over.",
+      columns: [
+        { name: "endpoint", sql: "TEXT PRIMARY KEY CHECK (endpoint GLOB 'https://*')", note: "Only a push service's host is taken (`reminders.PUSH_HOSTS`): the server POSTs to it." },
+        { name: "user_id", sql: "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE" },
+        { name: "p256dh", sql: "TEXT NOT NULL", note: "The browser's public key, base64url." },
+        { name: "auth", sql: "TEXT NOT NULL", note: "The browser's secret for this subscription, base64url." },
+        { name: "site", sql: "TEXT NOT NULL", note: "`scheme://host` the page was on: the contact in the push's signature." },
+        { name: "time_zone", sql: "TEXT", note: "The device's zone, used when the Quest has none." },
+        { name: "created_at", sql: "TEXT NOT NULL DEFAULT now" },
+      ],
+      rules: ["A push service answering 404 or 410 means the device turned it off: the row is deleted."],
+      indexes: [{ name: "push_subscriptions_user_id", on: "user_id" }],
+      code: "`reminders.py`, `reminder_routes.py`",
+    },
+    {
+      id: "reminder_settings", since: 17, x: 64, y: 2170,
+      short: "which reminders, per person",
+      about: "The person's reminder switches, on all their devices. No row: everything on, the morning summary at 08:00.",
+      columns: [
+        { name: "user_id", sql: "INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE" },
+        { name: "due", sql: "INTEGER NOT NULL DEFAULT 1", note: "When a timed task is due." },
+        { name: "morning", sql: "INTEGER NOT NULL DEFAULT 1", note: "The morning summary." },
+        { name: "morning_at", sql: "TEXT NOT NULL DEFAULT '08:00'", note: "In the person's zone." },
+        { name: "debrief", sql: "INTEGER NOT NULL DEFAULT 1", note: "At the Quest's `debrief_at`, if the day is planned and open." },
+      ],
+      code: "`reminders.py`",
+    },
+    {
+      id: "reminders_sent", since: 17, x: 64, y: 2400,
+      short: "what was sent, for a week",
+      about: "Each reminder is written here before it goes out, so a restart or a slow tick never sends it twice. Rows older than 8 days are deleted.",
+      key: "Primary key: `(user_id, key)`.",
+      columns: [
+        { name: "user_id", sql: "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE" },
+        { name: "key", sql: "TEXT NOT NULL", note: "`due:<task>:<date>T<time>`, `morning:<date>` or `debrief:<date>`." },
+        { name: "sent_at", sql: "TEXT NOT NULL DEFAULT now" },
+      ],
+      code: "`reminders.py`",
+    },
+    {
+      id: "server_keys", since: 17, x: 824, y: 2330,
+      short: "the server's own keys",
+      about: "The key pair that signs reminders (VAPID), made on first use. Kept in the database so a deploy or a restored backup keeps every device subscribed.",
+      columns: [
+        { name: "name", sql: "TEXT PRIMARY KEY", note: "`vapid_private`." },
+        { name: "value", sql: "TEXT NOT NULL", note: "The private key, raw, base64url. The public one is worked out from it." },
+      ],
+      code: "`reminders.py`",
     },
   ],
   // from: the referencing column (many), to: the referenced key (one).
