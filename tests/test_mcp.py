@@ -510,6 +510,8 @@ def test_a_day_planned_and_finished_through_tools_is_cleared(client, token):
     planned = call(client, token, "plan_day", day=DAY, today=DAY, add=[
         {"title": "Sweep", "list": "Chores"}, {"title": "Mop", "list": chores["id"]}, {"task_id": old["id"]}])
     assert [q["title"] for q in planned["quests"]] == ["Sweep", "Mop", "Old one"]
+    due = {t["title"]: t["due_date"] for t in call(client, token, "list_tasks", list="Chores")["lists"][0]["tasks"]}
+    assert due == {"Sweep": DAY, "Mop": DAY, "Old one": None}  # a new quest is due on its day; an old task keeps its date
     for quest in planned["quests"]:
         call(client, token, "complete_task", task_id=quest["task_id"], today=DAY)
     game = call(client, token, "get_game", today=DAY)
@@ -534,9 +536,19 @@ def test_get_game_refuses_a_today_more_than_a_day_ahead(client, token, conn, mon
     assert call(client, token, "get_game", today="2026-12-11")["today"] == "2026-12-11"
 
 
+def test_a_quest_made_by_title_alone_goes_to_the_quests_list(client, token):
+    planned = call(client, token, "plan_day", today=DAY, add=[{"title": "Sweep"}])
+    [quest] = planned["quests"]
+    [quests] = [l for l in call(client, token, "list_lists")["lists"] if l["kind"] == "quests"]
+    [task] = call(client, token, "list_tasks", list=quests["id"])["lists"][0]["tasks"]
+    assert task["id"] == quest["task_id"] and task["due_date"] == DAY
+    assert "keeps its name" in call(client, token, "rename_list", list=quests["id"], name="Other")
+    assert "can't be deleted" in call(client, token, "delete_list", list=quests["id"])
+
+
 def test_plan_day_refuses_what_is_not_the_users(client, token):
     assert "No such task" in call(client, token, "plan_day", today=DAY, add=[{"task_id": str(uuid.uuid4())}])
-    assert "task_id" in call(client, token, "plan_day", today=DAY, add=[{"title": "x"}])
+    assert "task_id" in call(client, token, "plan_day", today=DAY, add=[{"area": "x"}])
     new_list(client, "Chores")
     assert "zzz" in call(client, token, "plan_day", today=DAY, add=[{"title": "x", "list": "Chores", "area": "zzz"}])
     assert "not planned" in call(client, token, "plan_day", today=DAY, remove=["abc"])

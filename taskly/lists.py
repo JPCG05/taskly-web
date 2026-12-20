@@ -26,6 +26,32 @@ def create_list(conn: sqlite3.Connection, name: str, owner_id: int) -> str:
     return list_id
 
 
+QUESTS = "quests"
+QUESTS_NAME = "Quests"
+
+
+def quest_list(conn: sqlite3.Connection, user_id: int) -> str:
+    """The user's own Quests list, made the first time it's asked for: new quests go there (the Quest tab's
+    add field and plan_day without a list), and it can't be renamed or deleted."""
+    row = conn.execute("SELECT id FROM lists WHERE owner_id = ? AND kind = ?", (user_id, QUESTS)).fetchone()
+    if row is not None:
+        return row["id"]
+    list_id = str(uuid.uuid4())
+    try:
+        with conn:
+            conn.execute("INSERT INTO lists (id, name, owner_id, kind) VALUES (?, ?, ?, ?)",
+                         (list_id, QUESTS_NAME, user_id, QUESTS))
+            conn.execute("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", (list_id, user_id))
+    except sqlite3.IntegrityError:  # made meanwhile by another request
+        return conn.execute("SELECT id FROM lists WHERE owner_id = ? AND kind = ?", (user_id, QUESTS)).fetchone()["id"]
+    return list_id
+
+
+def is_quest_list(conn: sqlite3.Connection, list_id: str) -> bool:
+    row = conn.execute("SELECT kind FROM lists WHERE id = ?", (list_id,)).fetchone()
+    return row is not None and row["kind"] == QUESTS
+
+
 def rename_list(conn: sqlite3.Connection, list_id: str, name: str) -> bool:
     with conn:
         cursor = conn.execute(f"UPDATE lists SET name = ?, updated_at = {NOW} WHERE id = ?", (name, list_id))
@@ -74,6 +100,8 @@ def hand_over(conn: sqlite3.Connection, user_id: int) -> list[tuple[str, str]]:
         ).fetchone()
         if heir:
             with conn:
-                conn.execute(f"UPDATE lists SET owner_id = ?, updated_at = {NOW} WHERE id = ?", (heir["id"], owned["id"]))
+                # A Quests list passes on as an ordinary list: the heir has (or will have) their own.
+                conn.execute(f"UPDATE lists SET owner_id = ?, kind = NULL, updated_at = {NOW} WHERE id = ?",
+                             (heir["id"], owned["id"]))
             moved.append((owned["name"], heir["username"]))
     return moved

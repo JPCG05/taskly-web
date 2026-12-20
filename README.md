@@ -325,8 +325,9 @@ then ring on your phone and computer. It goes one way for now: a change made in 
 and the task's next change puts the event back as Taskly has it. Design:
 `docs/superpowers/specs/2026-12-20-google-calendar-design.md`.
 
-**Using it.** On the List screen, **Settings → Google Calendar → Connect Google Calendar**, allow both
-permissions on Google's page, then pick this list's calendar. Every list has its own choice ("Not on a
+**Using it.** In the menu, **Google Calendar → Connect Google Calendar**, allow both
+permissions on Google's page, then pick a calendar for each list in that window. Your **Quests** list (new
+quests land there) is in it too: its calendar also shows every quest of your days, whatever list the task is on. Every list has its own choice ("Not on a
 calendar" by default), and any member can sync a shared list to a calendar of their own. Events show
 within a few seconds. Only the title, the day or time and a link to Taskly go to Google; tick "Send the
 tasks' notes too" for the notes. **Disconnect** (or changing your password, or the admin's

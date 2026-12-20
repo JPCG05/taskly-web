@@ -2,7 +2,6 @@
 import { useState, type FormEvent } from "react";
 import { api, type ListInfo, type TaskList } from "./api";
 import { X } from "lucide-react";
-import { CalendarSettings } from "./CalendarSettings";
 import type { Change } from "./ListScreen";
 
 type Props = { list: TaskList; me: string; change: Change; onClose: () => void };
@@ -12,6 +11,7 @@ export function ListSettings({ list, me, change, onClose }: Props) {
   const [newMember, setNewMember] = useState("");
   const [confirming, setConfirming] = useState(false);
   const owner = list.role === "owner";
+  const quests = list.kind === "quests"; // the Quests list: no rename, no delete
   const base = `/api/lists/${list.id}`;
   const member = (username: string) => `${base}/members/${encodeURIComponent(username)}`;
 
@@ -35,7 +35,9 @@ export function ListSettings({ list, me, change, onClose }: Props) {
 
   return (
     <section className="card panel stack">
-      {owner ? (
+      {quests ? (
+        <p className="hint">Your Quests list: new quests land here. It keeps its name and can't be deleted.</p>
+      ) : owner ? (
         <form className="row" onSubmit={rename}>
           <input aria-label="list name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
           <button type="submit" className="primary">Rename</button>
@@ -66,8 +68,6 @@ export function ListSettings({ list, me, change, onClose }: Props) {
         )}
       </div>
 
-      <CalendarSettings listId={list.id} />
-
       {confirming ? (
         <div className="row confirm">
           <span>{owner ? `Delete “${list.name}” and its ${list.tasks.length} ${list.tasks.length === 1 ? "task" : "tasks"}?` : `Leave “${list.name}”?`}</span>
@@ -76,9 +76,11 @@ export function ListSettings({ list, me, change, onClose }: Props) {
         </div>
       ) : (
         <div className="row">
-          <button type="button" className="text danger-text" onClick={() => setConfirming(true)}>
-            {owner ? "Delete list" : "Leave list"}
-          </button>
+          {!(quests && owner) && (
+            <button type="button" className="text danger-text" onClick={() => setConfirming(true)}>
+              {owner ? "Delete list" : "Leave list"}
+            </button>
+          )}
           <button type="button" className="text" onClick={onClose}>Close</button>
         </div>
       )}

@@ -540,3 +540,16 @@ def test_finishing_a_quest_through_the_page_never_500s(client, settings):
     response = client.patch(f"/api/tasks/{task['id']}", json={"status": "done"})
 
     assert response.status_code == 200 and response.json()["status"] == "done"
+
+
+def test_everyone_has_a_quests_list_that_keeps_its_name_and_stays(client):
+    assert client.get("/api/game").status_code == 200  # made on first use of the Quest
+    client.get("/api/game")
+    first = [entry for entry in client.get("/api/sync").json()["lists"] if entry["kind"] == "quests"]
+    again = [entry for entry in client.get("/api/sync").json()["lists"] if entry["kind"] == "quests"]
+    assert len(first) == 1 and first == again and first[0]["name"] == "Quests" and first[0]["role"] == "owner"
+    quests = first[0]["id"]
+    assert client.get("/api/game").json()["quest_list"] == quests  # so the page knows to download the lists again
+    assert client.patch(f"/api/lists/{quests}", json={"name": "Other"}).status_code == 409
+    assert client.delete(f"/api/lists/{quests}").status_code == 409
+    assert client.post("/api/tasks", json={"id": str(uuid.uuid4()), "list_id": quests, "title": "Sweep"}).status_code == 201

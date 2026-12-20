@@ -47,13 +47,16 @@ def _token(request: Request, conn, user_id: int) -> str:
 
 @router.get("")
 def status(request: Request, user: CurrentUser, conn: Conn) -> dict:
-    """{available, connected, email, problem, calendars: [{id, name, primary}] or null, lists: [...]}."""
+    """{available, connected, email, problem, calendars: [{id, name, primary}] or null, lists: [...] (the choices),
+    my_lists: [{id, name}] (every list the user is on, for the page's Google Calendar window), quest_list: its id}."""
     if getattr(request.app.state, "google", None) is None:
-        return {"available": False, "connected": False, "email": None, "problem": None, "calendars": None, "lists": []}
+        return {"available": False, "connected": False, "email": None, "problem": None, "calendars": None, "lists": [],
+                "my_lists": []}
     row = calendar_sync.account(conn, user["id"])
     answer = {"available": True, "connected": row is not None, "email": row["email"] if row else None,
               "problem": calendar_sync.problem_text(row["problem"]) if row else None, "calendars": None,
-              "lists": calendar_sync.list_choices(conn, user["id"]) if row else []}
+              "lists": calendar_sync.list_choices(conn, user["id"]) if row else [],
+              "my_lists": calendar_sync.my_lists(conn, user["id"]), "quest_list": lists.quest_list(conn, user["id"])}
     if row is not None and not (row["problem"] or "").startswith("gone:"):
         try:
             answer["calendars"] = _google(request).calendars(_token(request, conn, user["id"]))

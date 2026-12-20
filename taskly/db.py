@@ -363,6 +363,12 @@ MIGRATIONS = [
         PRIMARY KEY (user_id, key));
     CREATE TABLE server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL);
     """,
+    # 19: each user's own Quests list (kind 'quests'), where new quests go; it can't be renamed or deleted.
+    # Made on first use (lists.quest_list), one per owner.
+    """
+    ALTER TABLE lists ADD COLUMN kind TEXT CHECK (kind IS NULL OR kind = 'quests');
+    CREATE UNIQUE INDEX lists_one_quest_list ON lists(owner_id) WHERE kind = 'quests';
+    """,
 ]
 
 

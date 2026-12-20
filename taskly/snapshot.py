@@ -8,7 +8,7 @@ from . import tasks
 
 def list_view(conn: sqlite3.Connection, list_id: str, user_id: int) -> dict:
     row = conn.execute(
-        "SELECT l.id, l.name, l.owner_id, o.username AS owner FROM lists l LEFT JOIN users o ON o.id = l.owner_id "
+        "SELECT l.id, l.name, l.owner_id, l.kind, o.username AS owner FROM lists l LEFT JOIN users o ON o.id = l.owner_id "
         "WHERE l.id = ?",
         (list_id,),
     ).fetchone()
@@ -26,6 +26,7 @@ def list_view(conn: sqlite3.Connection, list_id: str, user_id: int) -> dict:
         "owner": row["owner"],
         "role": "owner" if row["owner_id"] == user_id else "member",
         "members": members,
+        "kind": row["kind"],  # "quests" for the owner's Quests list (can't be renamed or deleted), else None
     }
 
 

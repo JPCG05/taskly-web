@@ -164,6 +164,7 @@ def test_connecting_keeps_the_token_encrypted_and_away_from_the_page(client, fak
     answer = client.get("/api/google")
     assert answer.json() == {
         "available": True, "connected": True, "email": "me@example.com", "problem": None, "lists": [],
+        "my_lists": [{"id": answer.json()["quest_list"], "name": "Quests"}], "quest_list": answer.json()["quest_list"],
         "calendars": [{"id": "me@example.com", "name": "me@example.com", "primary": True},
                       {"id": "work#1@group.calendar.google.com", "name": "Work", "primary": False}]}
     assert "refresh-1" not in answer.text and "access-1" not in answer.text
@@ -220,6 +221,18 @@ def test_choosing_a_calendar(app, client, fake, settings):
     assert client.get("/api/google").json()["lists"] == [
         {"list_id": groceries["id"], "calendar_id": "work#1@group.calendar.google.com", "calendar_name": "Work",
          "send_notes": True}]
+
+
+def test_the_status_names_every_list_to_map(app, client, fake, settings):
+    connect(client, fake)
+    groceries = new_list(client)
+    answer = client.get("/api/google").json()["my_lists"]
+    assert {"id": groceries["id"], "name": groceries["name"]} in answer
+    assert [entry["name"].lower() for entry in answer] == sorted(entry["name"].lower() for entry in answer)
+    add_user(settings, "jon")
+    other = TestClient(app)
+    login(other, "jon")
+    assert groceries["id"] not in [entry["id"] for entry in other.get("/api/google").json()["my_lists"]]
 
 
 def test_tasks_with_a_due_date_become_events_and_stay_current(app, client, fake, settings):
@@ -480,3 +493,74 @@ def test_the_sync_pass_retries_revocations(app, client, fake, settings, monkeypa
         conn.commit()
     sync(app, settings)
     assert fake.revoked == ["refresh-1"]
+
+WORK = "work#1@group.calendar.google.com"
+DAY = "2026-12-22"
+
+
+def quest_list_id(client) -> str:
+    client.get("/api/game")
+    [quests] = [entry for entry in client.get("/api/sync").json()["lists"] if entry["kind"] == "quests"]
+    return quests["id"]
+
+
+def plan(client, task_id, day=DAY):
+    response = client.put(f"/api/game/days/{day}/quests/{task_id}", json={})
+    assert response.status_code in (200, 204), response.text
+
+
+def test_the_quests_calendar_shows_every_quest_wherever_its_task_lives(app, client, fake, settings):
+    connect(client, fake)
+    quests = quest_list_id(client)
+    assert client.put(f"/api/google/lists/{quests}", json={"calendar_id": WORK}).status_code == 204
+    chores = new_list(client, "Chores")
+    sweep = new_task(client, chores["id"], "Sweep")  # no due date, on a list not synced
+    plan(client, sweep["id"])
+    sync(app, settings)
+    event = fake.only(WORK)
+    assert event["summary"] == "Sweep" and event["start"] == {"date": DAY}
+    assert event["extendedProperties"]["private"]["tasklyTask"] == f"q:{sweep['id']}:{DAY}"
+
+    # Due that day at a time: the copy takes the time.
+    client.patch(f"/api/tasks/{sweep['id']}", json={"due_date": DAY, "due_time": "09:00", "due_zone": "America/New_York"})
+    sync(app, settings)
+    assert fake.only(WORK)["start"]["dateTime"].startswith(f"{DAY}T09:00")
+
+    # Its own list on the same calendar: it shows once, as the list's event.
+    assert client.put(f"/api/google/lists/{chores['id']}", json={"calendar_id": WORK}).status_code == 204
+    sync(app, settings)
+    assert fake.only(WORK)["extendedProperties"]["private"]["tasklyTask"] == sweep["id"]
+
+    # On another calendar: both.
+    assert client.put(f"/api/google/lists/{chores['id']}", json={"calendar_id": "me@example.com"}).status_code == 204
+    sync(app, settings)
+    assert fake.only(WORK)["summary"] == "Sweep" and fake.only("me@example.com")["summary"] == "Sweep"
+
+    # Taken off the day: its quest copy goes, the list's event stays.
+    assert client.delete(f"/api/game/days/{DAY}/quests/{sweep['id']}").status_code in (200, 204)
+    sync(app, settings)
+    assert fake.events[WORK] == {} and fake.only("me@example.com")["summary"] == "Sweep"
+
+
+def test_a_quest_on_a_list_the_user_left_is_no_longer_sent(app, client, fake, settings):
+    connect(client, fake)
+    quests = quest_list_id(client)
+    client.put(f"/api/google/lists/{quests}", json={"calendar_id": WORK})
+    chores = new_list(client, "Chores")
+    sweep = new_task(client, chores["id"], "Sweep")
+    plan(client, sweep["id"])
+    sync(app, settings)
+    assert fake.only(WORK)["summary"] == "Sweep"
+    with closing(db.connect(settings.db_path)) as conn, conn:  # as if taken off the list
+        conn.execute("DELETE FROM list_members WHERE list_id = ?", (chores["id"],))
+    sync(app, settings)
+    assert fake.events[WORK] == {}
+
+
+def test_without_a_calendar_for_quests_no_copies_are_made(app, client, fake, settings):
+    connect(client, fake)
+    chores = new_list(client, "Chores")
+    sweep = new_task(client, chores["id"], "Sweep")
+    plan(client, sweep["id"])
+    sync(app, settings)
+    assert all(not events for events in fake.events.values())
