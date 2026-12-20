@@ -201,7 +201,9 @@ class Google:
         no longer knows the token: start again without one."""
         found, page = [], None
         while True:
-            params = {"maxResults": 250, **({"syncToken": sync_token} if sync_token else {}),
+            # showDeleted: a full listing (the first, or after a 410) leaves deleted events out without it,
+            # and Google wants the same parameters on every request of a sync token's chain.
+            params = {"maxResults": 250, "showDeleted": "true", **({"syncToken": sync_token} if sync_token else {}),
                       **({"pageToken": page} if page else {})}
             try:
                 body = self._call(refresh_token, "GET", f"/calendars/{_q(calendar_id)}/events", params=params)

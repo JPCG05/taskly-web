@@ -353,6 +353,16 @@ def _gone_in_google(conn: sqlite3.Connection, user_id: int, task_id: str) -> Non
         conn.execute("DELETE FROM calendar_events WHERE user_id = ? AND task_id = ?", (user_id, task_id))
 
 
+def _still_synced(conn: sqlite3.Connection, user_id: int, calendar_id: str, task_id: str) -> bool:
+    """Whether the task is on a list this user is still a member of and sends to this calendar, so a change
+    made in Google may come back to it (a former member's stale event must not change a shared task)."""
+    return conn.execute(
+        """SELECT 1 FROM tasks t
+           JOIN list_members m ON m.list_id = t.list_id AND m.user_id = ?
+           JOIN list_calendars c ON c.list_id = t.list_id AND c.user_id = m.user_id AND c.calendar_id = ?
+           WHERE t.id = ?""", (user_id, calendar_id, task_id)).fetchone() is not None
+
+
 def read_changes(conn: sqlite3.Connection, google: Google, token: str, user_id: int, now: datetime | None = None) -> int:
     """Google Calendar to Taskly: for each calendar the user's lists go to, at most every LOOK_EVERY
     seconds, the events changed since last time. Only events Taskly made for a list's task count (not the
@@ -379,6 +389,8 @@ def read_changes(conn: sqlite3.Connection, google: Google, token: str, user_id: 
             if link is None or link["task_id"].startswith("q:"):
                 continue  # not one of ours, one Taskly itself removed, or a quest's copy (one way only)
             task_id = link["task_id"]
+            if not _still_synced(conn, user_id, calendar_id, task_id):
+                continue  # no longer a member of its list, or the list left this calendar: the pass removes the event
             if event.get("status") == "cancelled":
                 _gone_in_google(conn, user_id, task_id)
                 changed += 1

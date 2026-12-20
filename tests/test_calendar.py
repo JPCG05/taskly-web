@@ -93,6 +93,9 @@ class FakeGoogle:
         if events is None:
             return httpx2.Response(404, json={"error": {"errors": [{"reason": "notFound"}]}})
         if len(parts) == 4 and request.method == "GET" and "privateExtendedProperty" not in url.params:
+            # Google leaves deleted events out of a full listing without showDeleted, and wants the same
+            # parameters on every request of a sync token's chain: Taskly always asks for them.
+            assert url.params.get("showDeleted") == "true"
             since = int(url.params.get("syncToken", "-1"))
             if since > len(self.log):
                 return httpx2.Response(410, json={"error": {"errors": [{"reason": "fullSyncRequired"}]}})
@@ -382,6 +385,18 @@ def test_an_event_deleted_before_its_change_was_read_still_takes_the_due_date(ap
     sync(app, settings)  # Google's changes were read moments ago: the update finds the event gone
     assert task_of(client, task["id"])["due_date"] is None
     assert fake.events["me@example.com"] == {}
+
+
+def test_a_former_members_calendar_changes_nothing_on_the_list(app, client, fake, settings, look_always):
+    task, event_id = synced_home(app, client, fake, settings)
+    with closing(db.connect(settings.db_path)) as conn, conn:  # as if taken off the list (the owner can't be, so straight in the database)
+        conn.execute("DELETE FROM list_members WHERE list_id = ?", (task["list_id"],))
+    fake.edit("me@example.com", event_id, summary="Renamed by someone gone")
+    sync(app, settings)
+    with closing(db.connect(settings.db_path)) as conn:
+        row = conn.execute("SELECT title, due_date FROM tasks WHERE id = ?", (task["id"],)).fetchone()
+    assert (row["title"], row["due_date"]) == ("Dentist", "2026-12-22")
+    assert fake.events["me@example.com"] == {}  # and the stale event goes
 
 
 def test_a_change_in_google_comes_back_to_the_task(app, client, fake, settings, look_always):
