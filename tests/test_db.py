@@ -494,7 +494,7 @@ def test_migration_19_gives_each_owner_at_most_one_quests_list(tmp_path, monkeyp
     with sqlite3.connect(path) as conn:
         conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
         conn.execute("INSERT INTO lists (id, name, owner_id) VALUES ('a', 'Chores', 1)")
-    assert db.migrate(path) == len(db.MIGRATIONS) == 19
+    assert db.migrate(path) == len(db.MIGRATIONS)
     with closing(db.connect(path)) as conn, conn:
         assert conn.execute("SELECT kind FROM lists").fetchone()[0] is None  # what was there stays ordinary
         conn.execute("INSERT INTO lists (id, name, owner_id, kind) VALUES ('q', 'Quests', 1, 'quests')")
@@ -502,3 +502,18 @@ def test_migration_19_gives_each_owner_at_most_one_quests_list(tmp_path, monkeyp
                     "INSERT INTO lists (id, name, owner_id, kind) VALUES ('x', 'X', 1, 'other')"):
             with pytest.raises(sqlite3.IntegrityError):
                 conn.execute(bad)
+
+
+def test_migration_20_reads_google_both_ways(tmp_path, monkeypatch):
+    path = str(tmp_path / "taskly.db")
+    migrate_to(path, 19, monkeypatch)
+    with sqlite3.connect(path) as conn:
+        conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
+        conn.execute("INSERT INTO google_accounts (user_id, email, refresh_token, site) VALUES (1, 'm@x', 't', 's')")
+        conn.execute("INSERT INTO calendar_events (user_id, task_id, calendar_id, event_id, sent_hash) VALUES (1, 'a', 'c', 'e', 'h')")
+    assert db.migrate(path) == len(db.MIGRATIONS) == 20
+    with closing(db.connect(path)) as conn, conn:
+        assert conn.execute("SELECT agreed FROM calendar_events").fetchone()[0] is None  # release 1's: Taskly's then
+        conn.execute("INSERT INTO calendar_syncs (user_id, calendar_id, sync_token) VALUES (1, 'c', 'tok')")
+        conn.execute("DELETE FROM google_accounts")
+        assert conn.execute("SELECT COUNT(*) FROM calendar_syncs").fetchone()[0] == 0
