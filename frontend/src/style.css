@@ -353,6 +353,10 @@ ul.steps { display: flex; flex-direction: column; gap: 4px; padding-left: 20px; 
   cursor: pointer;
   appearance: none;
 }
+.check-label input { width: 18px; height: 18px; accent-color: var(--primary); }
+/* In a settings panel (.stack, whose labels are columns): the calendar picker and its tick box sit in a row. */
+.google-calendar .select { flex-direction: row; align-self: flex-start; }
+.google-calendar .check-label { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
 .select option { background: var(--raised); color: var(--text); }
 .select svg { position: absolute; right: 12px; pointer-events: none; }
 

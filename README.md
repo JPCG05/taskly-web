@@ -279,6 +279,59 @@ outside service, and the same accounts, passwords and login throttle as the page
 tokens are stored hashed (`oauth_*` tables, see [The database](#the-database)). Caddy needs
 no change: `reverse_proxy taskly:8000` already passes `/mcp`, `/oauth/` and `/.well-known/`.
 
+## Google Calendar
+
+Each list can put its tasks with a due date on one of your own Google calendars (Personal, Work...), and keep
+them current: a task without a time is an all-day event, one with a time a 30-minute event at that moment,
+and a finished one keeps its event with a check mark first and no reminder. Google Calendar's own reminders
+then ring on your phone and computer. It goes one way for now: a change made in Google Calendar stays there,
+and the task's next change puts the event back as Taskly has it. Design:
+`docs/superpowers/specs/2026-12-20-google-calendar-design.md`.
+
+**Using it.** On the List screen, **Settings → Google Calendar → Connect Google Calendar**, allow both
+permissions on Google's page, then pick this list's calendar. Every list has its own choice ("Not on a
+calendar" by default), and any member can sync a shared list to a calendar of their own. Events show
+within a few seconds. Only the title, the day or time and a link to Taskly go to Google; tick "Send the
+tasks' notes too" for the notes. **Disconnect** (or changing your password, or the admin's
+`reset-password`, `disable-user` and `revoke-sessions`) revokes Taskly's access at Google; the events stay
+on the calendar. The connection ends at once either way; if Google can't be reached just then, the server
+keeps the (still encrypted) token and tries to revoke it again, from a minute later up to every hour, until
+Google confirms (it gives up after 30 days, with a warning in the log).
+
+**What Taskly may do in your Google account:** only `calendar.events.owned` (events on calendars you own)
+and `calendar.calendarlist.readonly` (your calendars' names, for the picker). So a calendar someone else
+owns and shared with you can't be picked. The page never sees a Google token: the server keeps the refresh
+token encrypted with `GOOGLE_TOKEN_KEY`, which is only in `.env`, never in the database or its backups.
+
+**Setting it up (once).** Off until these three are in `.env` on the VM (`~/taskly/.env`, next to
+`data/`; a deploy never touches it):
+
+1. In [Google Cloud](https://console.cloud.google.com/), signed in with the Google account whose
+   calendars you use, create a project in **Personal** mode (Google Auth Platform → Get started →
+   personal use). Only that Google account can connect, and Google doesn't review the app or make its
+   tokens expire. The mode can't be changed later. If Google won't offer it for these scopes, pick
+   **External**, add yourself as a test user and press **Publish app**: unverified, Google shows a
+   warning screen once, and its tokens don't expire (in **Testing** they would after 7 days).
+2. **APIs & Services → Enable APIs** → *Google Calendar API*.
+3. **Data access → Add scopes**: `.../auth/calendar.events.owned` and `.../auth/calendar.calendarlist.readonly`.
+4. **Clients → Create client → Web application**, with the authorized redirect URI
+   `https://<site>/api/google/callback` (and `http://localhost:8000/api/google/callback` for local runs).
+5. In `~/taskly/.env`:
+   ```
+   GOOGLE_CLIENT_ID=<the client id>
+   GOOGLE_CLIENT_SECRET=<the client secret>
+   GOOGLE_TOKEN_KEY=<the output of: docker compose exec app python -m taskly.calendar_sync new-key>
+   ```
+   then `docker compose up -d` in `~/taskly` (it re-reads `.env`). Keep the key: a new one makes everyone
+   connect again. Caddy needs nothing.
+
+**Behind it:** `gcal.py` talks to Google (sign-in with PKCE, tokens, the Calendar API), `calendar_sync.py`
+syncs: every 5 seconds a pass in the app works out the event each task should have and sends only what
+differs from what it last sent, and deletes the events of tasks that are gone, undated or on a list no
+longer synced. A failing connection waits longer each time (up to an hour); one whose access was taken
+back waits for a new sign-in, and the list's settings say so. `python -m taskly.calendar_sync sync` runs
+one pass by hand.
+
 ## Quest (a daily-quest game over your tasks)
 
 The Quest turns the tasks into a small game, which you play on the page alone (the Quest tab, below) or
@@ -436,12 +489,15 @@ frame, and if WebGL isn't available a plain picture takes its place.
 ```
 taskly/
   main.py       create_app(): runs the migrations, adds the routes, serves the built page
-  settings.py   Settings (DB_PATH, STATIC_DIR, API_DOCS), read from the environment and .env
+  settings.py   Settings (DB_PATH, STATIC_DIR, API_DOCS, GOOGLE_*), read from the environment and .env
   db.py         the SQLite connection and the schema migrations
   routes.py     the HTTP endpoints
   oauth.py      AI agents' sign-in: the queries (clients, codes, grants, tokens) and the allowed redirect addresses
   oauth_routes.py   the OAuth endpoints and discovery documents (/oauth/*, /.well-known/*)
   oauth_page.py the sign-in and Allow page for agents (server-made HTML)
+  gcal.py       Google's side of Google Calendar: sign-in (PKCE), tokens, the Calendar API calls
+  calendar_sync.py   Google Calendar: the stored connection (token encrypted), each list's calendar, and the sync pass the app runs in the background
+  google_routes.py   /api/google: connect, the callback, disconnect, each list's calendar
   mcp_server.py /mcp: the MCP tools, and the guard that checks the bearer token
   deps.py       the per-request database connection
   auth.py       the session cookie, the login check, the throttle, the cross-site guard
@@ -467,6 +523,7 @@ frontend/
     ListsPage.tsx   everything after logging in: the header and the Today, List, Board, Focus and Quest screens
     TodayScreen.tsx, today.ts   the Today screen: from every list, what's starred (whatever its date), overdue, due today and in progress, then what was done today; its add bar adds a task due today to the list picked there
     ListScreen.tsx, TaskItem.tsx, NewList.tsx, ListSettings.tsx   the List screen: the picker, the "Due today" filter, the add bar, the tasks (each with its star), new list, members and rename/delete
+    CalendarSettings.tsx, googleCalendar.ts   a list's Google Calendar, in its settings: connect, the calendar, the notes, disconnect
     DuePicker.tsx, due.ts   a task's due date and time: the picker under a task (Today, Tomorrow, any day, none; a time if you like; how it repeats), and the chips' labels (today, tomorrow, overdue) and the filter, by the device's date and time zone
     TaskNotes.tsx, notes.ts   a task's notes: the text with its web addresses as links, and the editor under a task
     TaskChecklist.tsx, checklist.ts, checklist.cases.json   a task's checklist: the progress bar (List, Today, Board), the editor under a task (tick, rename, remove, add steps) and in the Board's dialog (click a card), and how a tick moves the task (the cases are the server's test cases too)
@@ -503,11 +560,11 @@ docs/
 One SQLite file: `/data/taskly.db` in the container, which is
 `~/taskly/data/taskly.db` on the VM. Deploys back it up and apply new migrations to it, but never replace it.
 
-![The tables in taskly.db at schema 16: users, sessions, lists, list_members and tasks, for AI agents oauth_clients, oauth_codes, oauth_grants and oauth_tokens, and for the Quest game_profiles, areas, days, day_quests, bosses, trackers, tracker_logs, encounters and xp_ledger, and the columns that point from one to another](docs/data-model.svg)
+![The tables in taskly.db at schema 17: users, sessions, lists, list_members and tasks, for AI agents oauth_clients, oauth_codes, oauth_grants and oauth_tokens, for the Quest game_profiles, areas, days, day_quests, bosses, trackers, tracker_logs, encounters and xp_ledger, and for Google Calendar google_accounts, google_states, list_calendars and calendar_events, and the columns that point from one to another](docs/data-model.svg)
 
 [`docs/data-model.html`](docs/data-model.html) is the same diagram, interactive (open it
 from a clone in a browser): select a table, column or line for its rules and the code that
-uses it, step through schema versions 1 to 12, and see what `/api/sync` sends and what the
+uses it, step through schema versions 1 to 17, and see what `/api/sync` sends and what the
 phone keeps in IndexedDB.
 
 **Changing the schema:** append an SQL string to `MIGRATIONS` in `db.py`, for

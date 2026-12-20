@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import oauth, passwords, sessions, users
+from . import calendar_sync, oauth, passwords, sessions, users
 from .deps import Conn
 
 COOKIE = "taskly_session"
@@ -187,9 +187,10 @@ def change_password(body: PasswordChange, request: Request, user: CurrentUser, c
         users.set_password(conn, user["id"], body.new)
     except users.UserError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
-    # Changing your password is how you sign out a lost phone, and disconnect your agents.
+    # Changing your password is how you sign out a lost phone, and disconnect your agents and Google.
     sessions.delete_user_sessions(conn, user["id"], keep_token=request.cookies.get(COOKIE))
     oauth.delete_user_grants(conn, user["id"])
+    calendar_sync.disconnect(conn, request.app.state.google, request.app.state.settings.google_token_key, user["id"])
 
 
 def _same_origin(request: Request) -> bool:
