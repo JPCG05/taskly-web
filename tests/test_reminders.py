@@ -85,6 +85,17 @@ def test_moving_the_time_reminds_again_and_a_done_task_never(conn, maria, home):
     assert outbox.titles() == ["Call", "Call"]
 
 
+def test_moving_only_the_zone_reminds_at_the_new_moment(conn, maria, home):
+    device(conn, maria)
+    reminders.update_settings(conn, maria["id"], {"morning": False, "debrief": False})
+    call = task(conn, home, maria, "Call", due_date="2026-12-21", due_time="09:30", due_zone=NY)
+    outbox = Outbox()
+    reminders.run(conn, at("2026-12-21T14:30"), outbox)
+    tasks.update_task(conn, call["id"], maria["id"], due_date="2026-12-21", due_time="09:30", due_zone="America/Los_Angeles")
+    assert reminders.run(conn, at("2026-12-21T17:30"), outbox) == 1
+    assert outbox.titles() == ["Call", "Call"]
+
+
 def test_every_member_with_a_device_is_reminded(conn, maria, tom, home):
     lists.add_member(conn, home, tom["id"])
     device(conn, maria)

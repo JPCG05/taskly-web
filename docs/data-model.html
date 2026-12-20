@@ -886,7 +886,7 @@ const MODEL = {
       key: "Primary key: `(user_id, key)`.",
       columns: [
         { name: "user_id", sql: "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE" },
-        { name: "key", sql: "TEXT NOT NULL", note: "`due:<task>:<date>T<time>`, `morning:<date>` or `debrief:<date>`." },
+        { name: "key", sql: "TEXT NOT NULL", note: "`due:<task>:<date>T<time>@<zone>`, `morning:<date>` or `debrief:<date>`." },
         { name: "sent_at", sql: "TEXT NOT NULL DEFAULT now" },
       ],
       code: "`reminders.py`",

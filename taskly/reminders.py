@@ -219,7 +219,7 @@ def _due_now(conn: sqlite3.Connection, now: datetime) -> list[Reminder]:
             continue
         if not now - DUE_LATE < moment <= now:
             continue
-        key = f"due:{row['id']}:{row['due_date']}T{row['due_time']}"
+        key = f"due:{row['id']}:{row['due_date']}T{row['due_time']}@{row['due_zone']}"
         out.append(Reminder(row["user_id"], key, row["title"], f"Due now · {row['list_name']}", f"task:{row['id']}"))
     return out
 
