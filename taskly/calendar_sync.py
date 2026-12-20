@@ -118,6 +118,13 @@ def list_choices(conn: sqlite3.Connection, user_id: int) -> list[dict]:
              "send_notes": bool(r["send_notes"])} for r in rows]
 
 
+def my_lists(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    """Every list the user is on, by name: what the page's Google Calendar window maps to calendars."""
+    rows = conn.execute("""SELECT l.id, l.name FROM lists l JOIN list_members m ON m.list_id = l.id
+                           WHERE m.user_id = ? ORDER BY l.name COLLATE NOCASE, l.id""", (user_id,))
+    return [{"id": r["id"], "name": r["name"]} for r in rows]
+
+
 def set_list_calendar(conn: sqlite3.Connection, user_id: int, list_id: str, calendar: dict | None, send_notes: bool) -> None:
     """calendar: {id, name}, or None to stop (the next pass deletes the list's events)."""
     with conn:

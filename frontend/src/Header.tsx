@@ -2,7 +2,7 @@
 // the bottom, see TabBar), search (opens SearchScreen), who is logged in, the light/dark button and a menu (the burger button)
 // with "Sync" (send waiting changes and download the latest now; the result shows in the status
 // line), "Download" (install as an app), "Change class" (the Quest's; ListsPage opens its screen),
-// "Reminders" (notifications on this device, Reminders.tsx), "Change password" and "Log out" (the logout itself lives in App, so it survives the switch to the
+// "Reminders" (notifications on this device, Reminders.tsx), "Google Calendar" (CalendarSettings.tsx, a window), "Change password" and "Log out" (the logout itself lives in App, so it survives the switch to the
 // login screen when the session has expired). On a phone the light/dark choice moves into the menu,
 // so the header stays on one line.
 import { Menu, Moon, Search, Sun } from "lucide-react";
@@ -12,6 +12,8 @@ import { Avatar, Wordmark } from "./Chrome";
 import { sync } from "./device";
 import { promptInstall, useInstall } from "./install";
 import { Reminders } from "./Reminders";
+import { CalendarSettings } from "./CalendarSettings";
+import { takeReturn } from "./googleCalendar";
 import { SCREENS, type Screen } from "./screen";
 import { currentTheme, setTheme, systemDark, type Theme } from "./theme";
 import { useHeightVar } from "./useHeightVar";
@@ -34,6 +36,11 @@ export function Header({ username, screen, searching, online, onScreen, onSearch
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
   const [reminding, setReminding] = useState(false);
+  // Back from Google's sign-in (/?google=...): the Google Calendar window opens and says how it went.
+  const [calendar, setCalendar] = useState<{ back: string | null } | null>(() => {
+    const back = takeReturn();
+    return back === null ? null : { back };
+  });
   const [steps, setSteps] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [theme, toggleTheme] = useTheme();
@@ -131,6 +138,7 @@ export function Header({ username, screen, searching, online, onScreen, onSearch
                   <button type="button" onClick={pick(onChangeClass)} disabled={!online} title={online ? undefined : "Needs a connection"}>Change class</button>
                 )}
                 <button type="button" onClick={pick(() => setReminding(!reminding))} disabled={!online} title={online ? undefined : "Needs a connection"}>Reminders</button>
+                <button type="button" onClick={pick(() => setCalendar({ back: null }))} disabled={!online} title={online ? undefined : "Needs a connection"}>Google Calendar</button>
                 <button type="button" onClick={pick(() => setChanging(!changing))}>Change password</button>
                 <button type="button" onClick={pick(onLogout)}>Log out</button>
               </div>
@@ -140,6 +148,7 @@ export function Header({ username, screen, searching, online, onScreen, onSearch
       </header>
       {steps && install !== "installed" && <InstallSteps onClose={() => setSteps(false)} />}
       {reminding && <Reminders onDone={() => setReminding(false)} />}
+      {calendar && <CalendarSettings back={calendar.back} onDone={() => setCalendar(null)} />}
       {changing && <ChangePassword onDone={() => setChanging(false)} />}
     </>
   );

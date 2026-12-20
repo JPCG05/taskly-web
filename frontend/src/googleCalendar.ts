@@ -1,4 +1,4 @@
-// Google Calendar in a list's settings: the server's answer and what the page says about it. The page never
+// Google Calendar (the window in the header's menu): the server's answer and what the page says about it. The page never
 // sees a Google token: only the account's address, its calendars' names and the person's own choices.
 import { api } from "./api";
 
@@ -11,6 +11,7 @@ export type GoogleStatus = {
   problem: string | null;
   calendars: Calendar[] | null; // null when Google couldn't be asked
   lists: ListCalendar[];
+  my_lists?: { id: string; name: string }[]; // every list the user is on (missing from a server from before)
 };
 
 export const googleStatus = () => api<GoogleStatus>("GET", "/api/google");
@@ -30,7 +31,7 @@ export const disconnectGoogle = () => api("DELETE", "/api/google");
 export function returnMessage(result: string | null): { text: string; error: boolean } | null {
   switch (result) {
     case null: return null;
-    case "connected": return { text: "Google Calendar is connected. Pick a calendar for this list.", error: false };
+    case "connected": return { text: "Google Calendar is connected. Pick a calendar for each list.", error: false };
     case "declined": return { text: "Google Calendar wasn't connected.", error: true };
     case "scopes": return { text: "Taskly needs both permissions Google asks for. Connect again and leave both ticked.", error: true };
     case "expired": return { text: "That sign-in ran out. Connect again.", error: true };

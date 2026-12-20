@@ -2,7 +2,6 @@
 import { useState, type FormEvent } from "react";
 import { api, type ListInfo, type TaskList } from "./api";
 import { X } from "lucide-react";
-import { CalendarSettings } from "./CalendarSettings";
 import type { Change } from "./ListScreen";
 
 type Props = { list: TaskList; me: string; change: Change; onClose: () => void };
@@ -65,8 +64,6 @@ export function ListSettings({ list, me, change, onClose }: Props) {
           </form>
         )}
       </div>
-
-      <CalendarSettings listId={list.id} />
 
       {confirming ? (
         <div className="row confirm">

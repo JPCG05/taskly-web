@@ -163,7 +163,7 @@ def test_connecting_keeps_the_token_encrypted_and_away_from_the_page(client, fak
     connect(client, fake)
     answer = client.get("/api/google")
     assert answer.json() == {
-        "available": True, "connected": True, "email": "me@example.com", "problem": None, "lists": [],
+        "available": True, "connected": True, "email": "me@example.com", "problem": None, "lists": [], "my_lists": [],
         "calendars": [{"id": "me@example.com", "name": "me@example.com", "primary": True},
                       {"id": "work#1@group.calendar.google.com", "name": "Work", "primary": False}]}
     assert "refresh-1" not in answer.text and "access-1" not in answer.text
@@ -220,6 +220,18 @@ def test_choosing_a_calendar(app, client, fake, settings):
     assert client.get("/api/google").json()["lists"] == [
         {"list_id": groceries["id"], "calendar_id": "work#1@group.calendar.google.com", "calendar_name": "Work",
          "send_notes": True}]
+
+
+def test_the_status_names_every_list_to_map(app, client, fake, settings):
+    connect(client, fake)
+    groceries = new_list(client)
+    answer = client.get("/api/google").json()["my_lists"]
+    assert {"id": groceries["id"], "name": groceries["name"]} in answer
+    assert [entry["name"].lower() for entry in answer] == sorted(entry["name"].lower() for entry in answer)
+    add_user(settings, "jon")
+    other = TestClient(app)
+    login(other, "jon")
+    assert groceries["id"] not in [entry["id"] for entry in other.get("/api/google").json()["my_lists"]]
 
 
 def test_tasks_with_a_due_date_become_events_and_stay_current(app, client, fake, settings):

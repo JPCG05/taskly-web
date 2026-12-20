@@ -366,6 +366,13 @@ ul.steps { display: flex; flex-direction: column; gap: 4px; padding-left: 20px; 
 /* In a settings panel (.stack, whose labels are columns): the calendar picker and its tick box sit in a row. */
 .google-calendar .select { flex-direction: row; align-self: flex-start; }
 .google-calendar .check-label { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
+/* The Google Calendar window: a row per list, its name, its calendar and its notes box; they wrap on a phone. */
+.calendar-dialog .select select { background: var(--ground); }
+.calendar-map { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.calendar-map li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--track); }
+.calendar-list-name { flex: 1 1 140px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.calendar-map .select { flex: 0 1 220px; min-width: 0; }
+.calendar-map .select select { width: 100%; }
 .select option { background: var(--raised); color: var(--text); }
 .select svg { position: absolute; right: 12px; pointer-events: none; }
 

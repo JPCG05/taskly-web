@@ -110,7 +110,7 @@ NewTaskItem = Annotated[NewTask, WithJsonSchema(NewTask.model_json_schema())]
 class QuestItem(BaseModel):
     """A quest to add to a day: an existing task by task_id, or a new one by title and list."""
     task_id: Annotated[str | None, Field(description="An existing task's id, from list_tasks.")] = None
-    title: Annotated[Title | None, Field(description="With list: the title of a new task to make.")] = None
+    title: Annotated[Title | None, Field(description="With list: the title of a new task to make, due on the day planned.")] = None
     area: Annotated[str | None, Field(description="The area's name or id the quest counts for. Leave out for none.")] = None
     list: Annotated[str | None, Field(description="With title: the name or id of the list for the new task.")] = None
 
@@ -556,7 +556,8 @@ def build(settings: Settings) -> MCPServer:
                     for entry in items:
                         if "new" in entry:
                             list_id, title = entry.pop("new")
-                            entry["task_id"] = _add(conn, list_id, user["id"], title)["id"]
+                            # Due on its day, so it shows on that day's calendar too (Google Calendar).
+                            entry["task_id"] = _add(conn, list_id, user["id"], title, due_date=the_day)["id"]
                             made.append(entry["task_id"])
                     planned = game.plan(conn, user["id"], the_day, items, remove or [])
                 except BaseException:

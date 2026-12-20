@@ -1,4 +1,4 @@
-// Adding quests on the Quest screen: type a new one (it becomes a task on the list picked) or pick one of
+// Adding quests on the Quest screen: type a new one (it becomes a task on the list picked, due on the day) or pick one of
 // the open tasks, which typing narrows down. Either counts for the area picked. Queued like any task
 // change, so it works offline. The form stays open for the next one.
 import { useState, type FormEvent } from "react";
@@ -26,7 +26,8 @@ export function AddQuest({ game, lists, enqueue, onClose }: Props) {
     if (!text || !list) return;
     const id = crypto.randomUUID();
     setTitle("");
-    await enqueue({ method: "POST", path: "/api/tasks", body: { id, list_id: list, title: text } });
+    // Due on its day, as an agent's new quest is, so it shows on that day's calendar too.
+    await enqueue({ method: "POST", path: "/api/tasks", body: { id, list_id: list, title: text, due_date: day } });
     await enqueue(questChange(day, id, true, areaId));
   }
 

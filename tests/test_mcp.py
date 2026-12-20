@@ -510,6 +510,8 @@ def test_a_day_planned_and_finished_through_tools_is_cleared(client, token):
     planned = call(client, token, "plan_day", day=DAY, today=DAY, add=[
         {"title": "Sweep", "list": "Chores"}, {"title": "Mop", "list": chores["id"]}, {"task_id": old["id"]}])
     assert [q["title"] for q in planned["quests"]] == ["Sweep", "Mop", "Old one"]
+    due = {t["title"]: t["due_date"] for t in call(client, token, "list_tasks", list="Chores")["lists"][0]["tasks"]}
+    assert due == {"Sweep": DAY, "Mop": DAY, "Old one": None}  # a new quest is due on its day; an old task keeps its date
     for quest in planned["quests"]:
         call(client, token, "complete_task", task_id=quest["task_id"], today=DAY)
     game = call(client, token, "get_game", today=DAY)
