@@ -185,8 +185,8 @@ export function SaveFailed({ error, onLeave }: { error: string; onLeave: () => v
   );
 }
 
-// The start's five strips, the knight in the middle: the one everyone has been.
-const LINEUP: HeroClass[] = ["necromancer", "mage", "knight", "archer", "druid"];
+// The start's six strips, the knight among the middle two: the one everyone has been.
+const LINEUP: HeroClass[] = ["necromancer", "mage", "knight", "monk", "archer", "druid"];
 
 // "An archer in the elven wood"
 const picture = (cls: HeroClass) => `${HERO[cls].a[0].toUpperCase()}${HERO[cls].a.slice(1)} ${HERO[cls].place}`;

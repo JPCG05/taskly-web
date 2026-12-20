@@ -422,5 +422,5 @@ def test_a_new_reward_sent_with_a_class_change_gets_the_new_class(client):
     assert after["settings"]["hero_class"] == "druid" and [r["text"] for r in after["rewards"]] == ["Cake"]
 
 
-def test_a_rewards_class_must_be_one_of_the_five(client):
+def test_a_rewards_class_must_be_one_of_the_six(client):
     assert save_rewards(client, {"level": 2, "text": "Cake", "hero_class": "bard"}).status_code == 422

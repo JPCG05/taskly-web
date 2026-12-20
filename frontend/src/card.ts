@@ -8,6 +8,7 @@ import type { HeroClass } from "./gameRules";
 import { buildKnightScene } from "./knightCamp";
 import { createWorld } from "./knightWorld";
 import { buildMageScene } from "./mageScene";
+import { buildMonkScene } from "./monkScene";
 import { buildNecromancerScene } from "./necromancerScene";
 
 declare global {
@@ -18,6 +19,7 @@ declare global {
 
 const SCENES: Record<HeroClass, BuildScene> = {
   knight: buildKnightScene, mage: buildMageScene, archer: buildArcherScene, druid: buildDruidScene, necromancer: buildNecromancerScene,
+  monk: buildMonkScene,
 };
 
 window.tasklyKnight?.(createWorld, SCENES);

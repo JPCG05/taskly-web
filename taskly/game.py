@@ -43,7 +43,7 @@ class Season(BaseModel):
     theme: str = Field(max_length=200)
 
 
-HeroClass = Literal["knight", "mage", "archer", "druid", "necromancer"]
+HeroClass = Literal["knight", "mage", "archer", "druid", "necromancer", "monk"]
 
 
 class Reward(BaseModel):

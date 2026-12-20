@@ -6,12 +6,13 @@ import { buildDruidScene } from "./druidScene";
 import type { HeroClass } from "./gameRules";
 import { buildKnightScene } from "./knightCamp";
 import { buildMageScene } from "./mageScene";
+import { buildMonkScene } from "./monkScene";
 import { buildNecromancerScene } from "./necromancerScene";
 
 // Every class's scene, built without a browser. A new one goes in this list.
 const SCENES: [HeroClass, BuildScene][] = [
   ["knight", buildKnightScene], ["mage", buildMageScene], ["archer", buildArcherScene], ["druid", buildDruidScene],
-  ["necromancer", buildNecromancerScene],
+  ["necromancer", buildNecromancerScene], ["monk", buildMonkScene],
 ];
 
 beforeAll(() => {

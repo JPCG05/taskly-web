@@ -770,6 +770,7 @@ button.clear-done { align-self: flex-start; }
 .knight[data-class="archer"] { --camp-sky: #0f2a30, #1c4248 22%, #3a6a68 37%; --camp-land: #1c1f12; --camp-glow: rgb(255 168 60 / 0.5); }
 .knight[data-class="druid"] { --camp-sky: #8a86c2, #cf8fae 22%, #ffcf96 37%; --camp-land: #5f6a2c; --camp-glow: rgb(255 183 64 / 0.5); }
 .knight[data-class="necromancer"] { --camp-sky: #171434, #3d2c62 22%, #6a4a86 37%; --camp-land: #1c2a30; --camp-glow: rgb(79 232 154 / 0.5); }
+.knight[data-class="monk"] { --camp-sky: #0e1630, #223352 22%, #4f6c8a 37%; --camp-land: #3a4048; --camp-glow: rgb(255 160 80 / 0.5); }
 .knight-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .knight-chip {
   position: absolute;
@@ -1008,7 +1009,7 @@ a.encounter-title svg { vertical-align: -1px; }
 .flow-start .flow-lead { color: var(--muted); line-height: 1.5; }
 .flow-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 .class-flow .flow-actions .text { align-self: center; }
-.flow-strips { display: grid; flex: none; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; order: -1; height: 350px; }
+.flow-strips { display: grid; flex: none; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; order: -1; height: 350px; }
 .flow-strips img { display: block; width: 100%; height: 100%; min-height: 0; border-radius: 18px; object-fit: cover; object-position: 37% 50%; }
 
 .class-flow .flow-question { gap: 24px; }
@@ -1165,7 +1166,7 @@ a.encounter-title svg { vertical-align: -1px; }
   .flow-shown h1 { font-size: clamp(38px, 3.9vw, 50px); }
   .flow-failed { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .flow-failed .text { margin-left: 0; }
-  .flow-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .flow-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .flow-card { flex-direction: column; align-items: stretch; padding: 12px 12px 16px; }
   .flow-card img { width: 100%; height: 118px; object-position: 50% 62%; }
 }

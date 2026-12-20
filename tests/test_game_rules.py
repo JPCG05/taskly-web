@@ -94,7 +94,7 @@ def test_class_props(case):
 
 
 def test_every_class_has_ten_props_and_eleven_chapters():
-    assert game_rules.HERO_CLASSES == ("knight", "mage", "archer", "druid", "necromancer")
+    assert game_rules.HERO_CLASSES == ("knight", "mage", "archer", "druid", "necromancer", "monk")
     for hero_class in game_rules.HERO_CLASSES:
         assert len(game_rules.PROPS[hero_class]) == 10
         assert len(game_rules.CHAPTERS[hero_class]) == 11
