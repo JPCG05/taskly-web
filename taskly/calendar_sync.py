@@ -257,15 +257,16 @@ def wanted(conn: sqlite3.Connection, user_id: int, site: str) -> dict[str, tuple
            JOIN tasks t ON t.list_id = c.list_id
            WHERE c.user_id = ? AND t.due_date IS NOT NULL""", (user_id,)).fetchall()
     want = {row["id"]: (row["calendar_id"], event_for(row, bool(row["send_notes"]), site)) for row in rows}
-    want.update(quest_events(conn, user_id, site, {(row["id"], row["calendar_id"]) for row in rows}))
+    want.update(quest_events(conn, user_id, site, {(row["id"], row["calendar_id"], row["due_date"]) for row in rows}))
     return want
 
 
-def quest_events(conn: sqlite3.Connection, user_id: int, site: str, listed: set[tuple[str, str]]) -> dict:
+def quest_events(conn: sqlite3.Connection, user_id: int, site: str, listed: set[tuple[str, str, str]]) -> dict:
     """The Quests list's calendar also shows every quest of the user's days, wherever its task lives:
     "q:<task id>:<day>" → (calendar id, event), on the quest's day (at the task's time when it's due that
     day), open or done (carried, rescheduled, dropped and lapsed ones go). A task already on that calendar
-    through its own list (listed: (task id, calendar id)) shows once, as that."""
+    through its own list on the quest's day (listed: (task id, calendar id, due date)) shows once, as that; on
+    another day (a quest carried, or a task due later planned today) the copy shows on the quest's day too."""
     target = conn.execute(
         """SELECT c.calendar_id, c.send_notes FROM list_calendars c JOIN lists l ON l.id = c.list_id
            WHERE c.user_id = ? AND l.owner_id = ? AND l.kind = 'quests'""", (user_id, user_id)).fetchone()
@@ -278,7 +279,7 @@ def quest_events(conn: sqlite3.Connection, user_id: int, site: str, listed: set[
            WHERE d.user_id = ? AND (q.outcome IS NULL OR q.outcome = 'done')""", (user_id,))
     found = {}
     for row in rows:
-        if (row["id"], target["calendar_id"]) in listed:
+        if (row["id"], target["calendar_id"], row["day"]) in listed:
             continue
         same_day = row["due_date"] == row["day"]
         key = f"q:{row['id']}:{row['day']}"
@@ -307,7 +308,9 @@ def fields_of(event: dict, calendar_zone: str | None = None) -> dict:
 
 
 def _task_fields(task: sqlite3.Row) -> dict:
-    return {"title": task["title"], "date": task["due_date"], "time": task["due_time"], "zone": task["due_zone"]}
+    """The task's side, read as fields_of reads its event (a title starting with the check mark loses it on
+    both sides, so it never looks changed)."""
+    return {"title": task["title"].removeprefix(DONE_MARK).strip(), "date": task["due_date"], "time": task["due_time"], "zone": task["due_zone"]}
 
 
 def _moment(text: str | None) -> datetime:
@@ -364,11 +367,46 @@ def _still_synced(conn: sqlite3.Connection, user_id: int, calendar_id: str, task
            WHERE t.id = ?""", (user_id, calendar_id, task_id)).fetchone() is not None
 
 
-def read_changes(conn: sqlite3.Connection, google: Google, token: str, user_id: int, now: datetime | None = None) -> int:
+def _read_event(conn: sqlite3.Connection, user_id: int, calendar_id: str, event: dict, zone: str | None) -> int:
+    """One changed event from Google: 1 if it changed its task."""
+    # Found by the event's id (a deleted one comes back as little more than its id and status).
+    link = conn.execute("SELECT task_id, agreed FROM calendar_events WHERE user_id = ? AND calendar_id = ?"
+                        " AND event_id = ?", (user_id, calendar_id, event.get("id"))).fetchone()
+    if link is None or link["task_id"].startswith("q:"):
+        return 0  # not one of ours, one Taskly itself removed, or a quest's copy (one way only)
+    task_id = link["task_id"]
+    if not _still_synced(conn, user_id, calendar_id, task_id):
+        return 0  # no longer a member of its list, or the list left this calendar: the pass removes the event
+    if event.get("status") == "cancelled":
+        _gone_in_google(conn, user_id, task_id)
+        return 1
+    task = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    if task is None:
+        return 0  # gone: the pass deletes its event
+    if link["agreed"] is None:
+        # Linked by release 1, which kept no record of what was agreed: nothing tells a change made in Google
+        # from one Taskly hasn't sent yet, so nothing comes back this once. Taskly's version is sent again
+        # (no sent_hash) and becomes the agreed one.
+        with conn:
+            conn.execute("UPDATE calendar_events SET agreed = ?, sent_hash = '' WHERE user_id = ? AND task_id = ?",
+                         (json.dumps(fields_of(event, zone)), user_id, task_id))
+        return 0
+    change = merge(fields_of(event, zone), json.loads(link["agreed"]), _task_fields(task),
+                   _moment(event.get("updated")) > _moment(task["updated_at"]))
+    if not change:
+        return 0
+    _apply(conn, user_id, task_id, change)
+    return 1
+
+
+def read_changes(conn: sqlite3.Connection, google: Google, token: str, user_id: int, now: datetime | None = None,
+                 force: frozenset[str] | set[str] = frozenset()) -> int:
     """Google Calendar to Taskly: for each calendar the user's lists go to, at most every LOOK_EVERY
     seconds, the events changed since last time. Only events Taskly made for a list's task count (not the
     Quests calendar's copies of quests from other lists, nor events made in Google). Returns how many
-    tasks changed."""
+    tasks changed. A calendar in force is read now whatever LOOK_EVERY says: Taskly is about to replace one
+    of its events, and an edit made in Google since the last read would otherwise be overwritten unseen.
+    An event whose change can't be applied is logged and skipped, so one can't hold up the rest."""
     now = now or datetime.now(timezone.utc)
     calendars = [r[0] for r in conn.execute(
         "SELECT DISTINCT calendar_id FROM list_calendars WHERE user_id = ? ORDER BY calendar_id", (user_id,))]
@@ -376,7 +414,8 @@ def read_changes(conn: sqlite3.Connection, google: Google, token: str, user_id: 
     for calendar_id in calendars:
         mark = conn.execute("SELECT sync_token, checked_at FROM calendar_syncs WHERE user_id = ? AND calendar_id = ?",
                             (user_id, calendar_id)).fetchone()
-        if mark is not None and mark["checked_at"] and (now - _moment(mark["checked_at"])).total_seconds() < LOOK_EVERY:
+        if (calendar_id not in force and mark is not None and mark["checked_at"]
+                and (now - _moment(mark["checked_at"])).total_seconds() < LOOK_EVERY):
             continue
         sync_token = mark["sync_token"] if mark else None
         try:
@@ -384,27 +423,12 @@ def read_changes(conn: sqlite3.Connection, google: Google, token: str, user_id: 
         except SyncTokenGone:
             events, next_token, zone = google.changes(token, calendar_id, None)
         for event in events:
-            # Found by the event's id (a deleted one comes back as little more than its id and status).
-            link = conn.execute("SELECT task_id, agreed FROM calendar_events WHERE user_id = ? AND calendar_id = ?"
-                                " AND event_id = ?", (user_id, calendar_id, event.get("id"))).fetchone()
-            if link is None or link["task_id"].startswith("q:"):
-                continue  # not one of ours, one Taskly itself removed, or a quest's copy (one way only)
-            task_id = link["task_id"]
-            if not _still_synced(conn, user_id, calendar_id, task_id):
-                continue  # no longer a member of its list, or the list left this calendar: the pass removes the event
-            if event.get("status") == "cancelled":
-                _gone_in_google(conn, user_id, task_id)
-                changed += 1
-                continue
-            task = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
-            if task is None:
-                continue  # gone: the pass deletes its event
-            taskly = _task_fields(task)
-            agreed = json.loads(link["agreed"]) if link["agreed"] else taskly  # from release 1: Taskly's
-            change = merge(fields_of(event, zone), agreed, taskly, _moment(event.get("updated")) > _moment(task["updated_at"]))
-            if change:
-                _apply(conn, user_id, task_id, change)
-                changed += 1
+            try:
+                changed += _read_event(conn, user_id, calendar_id, event, zone)
+            except Exception as error:  # noqa: BLE001: one event mustn't stop the calendar, nor everyone's sync
+                if conn.in_transaction:
+                    conn.rollback()
+                log.warning("calendar sync for user %s: an event's change was skipped (%s)", user_id, type(error).__name__)
         with conn:
             conn.execute(f"""INSERT INTO calendar_syncs (user_id, calendar_id, sync_token, checked_at) VALUES (?, ?, ?, ?)
                              ON CONFLICT (user_id, calendar_id) DO UPDATE SET sync_token = excluded.sync_token,
@@ -420,11 +444,19 @@ def sync_account(conn: sqlite3.Connection, google: Google, key: str, user_id: in
     if row is None:
         return 0
     token = unseal(key, row["refresh_token"])
-    read = read_changes(conn, google, token, user_id, now)
-    want = wanted(conn, user_id, row["site"])
-    have = {r["task_id"]: r for r in conn.execute(
-        "SELECT task_id, calendar_id, event_id, sent_hash FROM calendar_events WHERE user_id = ?", (user_id,))}
-    changed = read
+
+    def links() -> dict:
+        return {r["task_id"]: r for r in conn.execute(
+            "SELECT task_id, calendar_id, event_id, sent_hash FROM calendar_events WHERE user_id = ?", (user_id,))}
+
+    # Calendars whose events Taskly is about to replace are read first, whenever they were last read: an
+    # update replaces the whole event, so an edit made in Google meanwhile must have come back to its task.
+    want, have = wanted(conn, user_id, row["site"]), links()
+    replacing = {calendar_id for task_id, (calendar_id, event) in want.items()
+                 if (link := have.get(task_id)) is not None and link["calendar_id"] == calendar_id
+                 and link["sent_hash"] != _fingerprint(calendar_id, event)}
+    changed = read_changes(conn, google, token, user_id, now, force=replacing)
+    want, have = wanted(conn, user_id, row["site"]), links()
 
     for task_id, link in have.items():  # events whose task is gone, undated, or no longer on a synced list
         if task_id in want and want[task_id][0] == link["calendar_id"]:
@@ -442,6 +474,8 @@ def sync_account(conn: sqlite3.Connection, google: Google, key: str, user_id: in
                 continue
             event_id = link["event_id"]
             if not google.update_event(token, calendar_id, event_id, event):
+                if not google.has_calendar(token, calendar_id):
+                    raise GoogleError(404, "notFound")  # the calendar is gone, not the event: the dates stay
                 if not task_id.startswith("q:"):
                     # Deleted in Google Calendar before its change was read: the task loses its due date.
                     _gone_in_google(conn, user_id, task_id)
@@ -499,6 +533,13 @@ class Syncer:
                     continue
                 except Problem as problem:
                     _set_problem(conn, user_id, f"gone:{problem}")
+                    continue
+                except Exception as error:  # noqa: BLE001: one connection's bug mustn't stop everyone's sync
+                    if conn.in_transaction:
+                        conn.rollback()
+                    wait = min(max(last * 2, 30.0), 3600.0)
+                    self.waits[user_id] = (now + wait, wait)
+                    log.warning("calendar sync for user %s failed (%s)", user_id, type(error).__name__)
                     continue
                 self.waits.pop(user_id, None)
                 if account(conn, user_id)["problem"] is not None:

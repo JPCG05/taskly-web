@@ -164,6 +164,10 @@ class Google:
         """The account's address: its primary calendar's id."""
         return self._call(refresh_token, "GET", "/users/me/calendarList/primary")["id"]
 
+    def has_calendar(self, refresh_token: str, calendar_id: str) -> bool:
+        """Whether the calendar is still in the person's list (a 404 on one of its events may mean it is gone)."""
+        return self._call(refresh_token, "GET", f"/users/me/calendarList/{_q(calendar_id)}", ok404=True) is not None
+
     def calendars(self, refresh_token: str) -> list[dict]:
         """The calendars the person owns (the only ones Taskly may write to): [{id, name, primary}]."""
         found, page = [], None
