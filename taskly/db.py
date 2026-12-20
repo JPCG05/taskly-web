@@ -369,6 +369,18 @@ MIGRATIONS = [
     ALTER TABLE lists ADD COLUMN kind TEXT CHECK (kind IS NULL OR kind = 'quests');
     CREATE UNIQUE INDEX lists_one_quest_list ON lists(owner_id) WHERE kind = 'quests';
     """,
+    # 20: Google Calendar both ways. calendar_events.agreed: the event's title, day, time and zone as both
+    # sides last had them (JSON), so a change on one side can be told from one on the other; calendar_syncs:
+    # where reading each synced calendar's changes left off (Google's sync token) and when it last looked.
+    """
+    ALTER TABLE calendar_events ADD COLUMN agreed TEXT;
+    CREATE TABLE calendar_syncs (
+        user_id     INTEGER NOT NULL REFERENCES google_accounts(user_id) ON DELETE CASCADE,
+        calendar_id TEXT    NOT NULL,
+        sync_token  TEXT,
+        checked_at  TEXT,
+        PRIMARY KEY (user_id, calendar_id));
+    """,
 ]
 
 

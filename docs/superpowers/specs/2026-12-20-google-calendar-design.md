@@ -72,7 +72,7 @@ a new sign-in, and List settings say so.
 In release 1 an event changed in Google Calendar stays changed until the task changes, and an event
 deleted there comes back with the task's next change.
 
-## Release 2 (planned)
+## Release 2 (built, schema 20)
 
 Google pings `https://<site>/api/google/notify` on a change (events.watch, renewed daily), plus a check
 every 5 minutes since pings can be lost; Taskly fetches changes with the sync token. Each link keeps the
@@ -80,3 +80,12 @@ fields both sides last agreed on; a field changed on one side wins, the same fie
 the later change. An event deleted in Google removes the task's due date (never the task: deleting is for
 everyone on the list, for good). A time set in Google comes back in the calendar's zone; all-day removes
 the time.
+
+### As built (2026-12-20)
+
+- No push channels (events.watch): each pass reads a synced calendar's changes with its sync token at most
+  every 30 seconds instead. That keeps the site free of a public webhook and its secrets, and a change still
+  arrives within about a minute.
+- `calendar_events.agreed` holds `{title, date, time, zone}` as last sent; `calendar_syncs` the sync token.
+- Only Taskly's events for a list's task come back. The Quests calendar's copies of quests from other
+  lists stay one way. Done or not never comes back (the check mark isn't part of the title).

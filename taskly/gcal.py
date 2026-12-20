@@ -35,6 +35,10 @@ class GoogleError(Exception):
         self.gone = gone
 
 
+class SyncTokenGone(Exception):
+    """Google forgot a calendar's sync token (410): list everything again."""
+
+
 def new_verifier() -> tuple[str, str]:
     """A PKCE verifier and its S256 challenge."""
     verifier = secrets.token_urlsafe(48)
@@ -190,6 +194,25 @@ class Google:
         body = self._call(refresh_token, "PUT", f"/calendars/{_q(calendar_id)}/events/{_q(event_id)}",
                           body=event, ok404=True)
         return body is not None
+
+    def changes(self, refresh_token: str, calendar_id: str, sync_token: str | None) -> tuple[list[dict], str, str | None]:
+        """The calendar's events changed since sync_token (every event, with none), deleted ones included as
+        status "cancelled": (events, the next sync token, the calendar's time zone). SyncTokenGone when Google
+        no longer knows the token: start again without one."""
+        found, page = [], None
+        while True:
+            params = {"maxResults": 250, **({"syncToken": sync_token} if sync_token else {}),
+                      **({"pageToken": page} if page else {})}
+            try:
+                body = self._call(refresh_token, "GET", f"/calendars/{_q(calendar_id)}/events", params=params)
+            except GoogleError as error:
+                if error.status == 410 and sync_token:
+                    raise SyncTokenGone() from None
+                raise
+            found.extend(body.get("items", []))
+            page = body.get("nextPageToken")
+            if not page:
+                return found, body["nextSyncToken"], body.get("timeZone")
 
     def delete_event(self, refresh_token: str, calendar_id: str, event_id: str) -> None:
         self._call(refresh_token, "DELETE", f"/calendars/{_q(calendar_id)}/events/{_q(event_id)}", ok404=True)

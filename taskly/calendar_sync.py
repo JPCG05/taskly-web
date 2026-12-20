@@ -24,14 +24,15 @@ from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import db, lists
-from .gcal import Google, GoogleError
+from . import db, lists, tasks
+from .gcal import Google, GoogleError, SyncTokenGone
 from .settings import Settings
 
 log = logging.getLogger("taskly.calendar")
 
 EVERY = 5.0  # seconds between passes
 EVENT_MINUTES = 30  # a task with a time is an event this long
+LOOK_EVERY = 30.0  # seconds between reading a calendar's changes (Google Calendar to Taskly)
 STATE_LIFETIME = timedelta(minutes=10)
 NOW = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
 DONE_MARK = "\u2713 "  # ✓
@@ -286,16 +287,131 @@ def quest_events(conn: sqlite3.Connection, user_id: int, site: str, listed: set[
     return found
 
 
-def sync_account(conn: sqlite3.Connection, google: Google, key: str, user_id: int) -> int:
-    """One pass for one connection. Returns how many events it changed. Raises GoogleError or Problem."""
+# Google Calendar to Taskly (release 2)
+
+def fields_of(event: dict, calendar_zone: str | None = None) -> dict:
+    """What an event says about its task: {title, date, time, zone}. The check mark Taskly puts on a done
+    task's title isn't part of it. A time comes back in the event's zone, else the calendar's (else UTC);
+    all-day has none. A task's own event_for gives the same fields back, which is what `agreed` stores."""
+    title = (event.get("summary") or "").removeprefix(DONE_MARK).strip()
+    start = event.get("start") or {}
+    if "date" in start:
+        return {"title": title, "date": start["date"], "time": None, "zone": None}
+    zone = start.get("timeZone") or calendar_zone or "UTC"
+    try:
+        local = datetime.fromisoformat(start["dateTime"].replace("Z", "+00:00")).astimezone(ZoneInfo(zone))
+    except (KeyError, ValueError, LookupError):
+        return {"title": title, "date": None, "time": None, "zone": None}
+    return {"title": title, "date": local.date().isoformat(), "time": local.strftime("%H:%M"), "zone": zone}
+
+
+def _task_fields(task: sqlite3.Row) -> dict:
+    return {"title": task["title"], "date": task["due_date"], "time": task["due_time"], "zone": task["due_zone"]}
+
+
+def _moment(text: str | None) -> datetime:
+    try:
+        return datetime.fromisoformat((text or "").replace("Z", "+00:00"))
+    except ValueError:
+        return datetime.min.replace(tzinfo=timezone.utc)
+
+
+def merge(google: dict, agreed: dict, taskly: dict, google_newer: bool) -> dict:
+    """The changes to make to the task: a field Google changed since they agreed and Taskly didn't is
+    Google's; one both changed goes to the later change. The day, time and zone move as one."""
+    change = {}
+    for group in (("title",), ("date", "time", "zone")):
+        theirs = [google[f] for f in group]
+        if theirs == [agreed.get(f) for f in group]:
+            continue  # Google didn't change it (or it's Taskly's own change coming back)
+        if [taskly[f] for f in group] == [agreed.get(f) for f in group] or google_newer:
+            change.update(zip(group, theirs))
+    if not change.get("title", "x"):
+        change.pop("title")  # an event with no title leaves the task's
+    if "date" in change and change["date"] is None:
+        for f in ("date", "time", "zone"):
+            change.pop(f)  # an event Taskly can't read the day of
+    return change
+
+
+def _apply(conn: sqlite3.Connection, user_id: int, task_id: str, change: dict) -> None:
+    given = {}
+    if "title" in change:
+        given["title"] = change["title"][:500]
+    if "date" in change:
+        given.update(due_date=change["date"], due_time=change["time"], due_zone=change["zone"] if change["time"] else None)
+    tasks.update_task(conn, task_id, user_id, **given)
+
+
+def _gone_in_google(conn: sqlite3.Connection, user_id: int, task_id: str) -> None:
+    """An event deleted in Google Calendar takes away its task's due date (and so its repeat), never the
+    task: deleting a task is for everyone on its list, and for good."""
+    task = conn.execute("SELECT due_date FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    if task is not None and task["due_date"] is not None:
+        tasks.update_task(conn, task_id, user_id, due_date=None)
+    with conn:
+        conn.execute("DELETE FROM calendar_events WHERE user_id = ? AND task_id = ?", (user_id, task_id))
+
+
+def read_changes(conn: sqlite3.Connection, google: Google, token: str, user_id: int, now: datetime | None = None) -> int:
+    """Google Calendar to Taskly: for each calendar the user's lists go to, at most every LOOK_EVERY
+    seconds, the events changed since last time. Only events Taskly made for a list's task count (not the
+    Quests calendar's copies of quests from other lists, nor events made in Google). Returns how many
+    tasks changed."""
+    now = now or datetime.now(timezone.utc)
+    calendars = [r[0] for r in conn.execute(
+        "SELECT DISTINCT calendar_id FROM list_calendars WHERE user_id = ? ORDER BY calendar_id", (user_id,))]
+    changed = 0
+    for calendar_id in calendars:
+        mark = conn.execute("SELECT sync_token, checked_at FROM calendar_syncs WHERE user_id = ? AND calendar_id = ?",
+                            (user_id, calendar_id)).fetchone()
+        if mark is not None and mark["checked_at"] and (now - _moment(mark["checked_at"])).total_seconds() < LOOK_EVERY:
+            continue
+        sync_token = mark["sync_token"] if mark else None
+        try:
+            events, next_token, zone = google.changes(token, calendar_id, sync_token)
+        except SyncTokenGone:
+            events, next_token, zone = google.changes(token, calendar_id, None)
+        for event in events:
+            # Found by the event's id (a deleted one comes back as little more than its id and status).
+            link = conn.execute("SELECT task_id, agreed FROM calendar_events WHERE user_id = ? AND calendar_id = ?"
+                                " AND event_id = ?", (user_id, calendar_id, event.get("id"))).fetchone()
+            if link is None or link["task_id"].startswith("q:"):
+                continue  # not one of ours, one Taskly itself removed, or a quest's copy (one way only)
+            task_id = link["task_id"]
+            if event.get("status") == "cancelled":
+                _gone_in_google(conn, user_id, task_id)
+                changed += 1
+                continue
+            task = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+            if task is None:
+                continue  # gone: the pass deletes its event
+            taskly = _task_fields(task)
+            agreed = json.loads(link["agreed"]) if link["agreed"] else taskly  # from release 1: Taskly's
+            change = merge(fields_of(event, zone), agreed, taskly, _moment(event.get("updated")) > _moment(task["updated_at"]))
+            if change:
+                _apply(conn, user_id, task_id, change)
+                changed += 1
+        with conn:
+            conn.execute(f"""INSERT INTO calendar_syncs (user_id, calendar_id, sync_token, checked_at) VALUES (?, ?, ?, ?)
+                             ON CONFLICT (user_id, calendar_id) DO UPDATE SET sync_token = excluded.sync_token,
+                             checked_at = excluded.checked_at""",
+                         (user_id, calendar_id, next_token, _stamp(now)))
+    return changed
+
+
+def sync_account(conn: sqlite3.Connection, google: Google, key: str, user_id: int, now: datetime | None = None) -> int:
+    """One pass for one connection: Google's changes first, then Taskly's. Returns how many events and tasks
+    it changed. Raises GoogleError or Problem."""
     row = account(conn, user_id)
     if row is None:
         return 0
     token = unseal(key, row["refresh_token"])
+    read = read_changes(conn, google, token, user_id, now)
     want = wanted(conn, user_id, row["site"])
     have = {r["task_id"]: r for r in conn.execute(
         "SELECT task_id, calendar_id, event_id, sent_hash FROM calendar_events WHERE user_id = ?", (user_id,))}
-    changed = 0
+    changed = read
 
     for task_id, link in have.items():  # events whose task is gone, undated, or no longer on a synced list
         if task_id in want and want[task_id][0] == link["calendar_id"]:
@@ -313,8 +429,12 @@ def sync_account(conn: sqlite3.Connection, google: Google, key: str, user_id: in
                 continue
             event_id = link["event_id"]
             if not google.update_event(token, calendar_id, event_id, event):
-                # Deleted in Google Calendar. Release 1 only goes one way, so the task puts it back.
-                event_id = google.insert_event(token, calendar_id, event)
+                if not task_id.startswith("q:"):
+                    # Deleted in Google Calendar before its change was read: the task loses its due date.
+                    _gone_in_google(conn, user_id, task_id)
+                    changed += 1
+                    continue
+                event_id = google.insert_event(token, calendar_id, event)  # a quest's copy comes back
         else:
             # A new event, unless an earlier pass made one and stopped before it could note it.
             event_id = google.find_event(token, calendar_id, task_id)
@@ -322,10 +442,12 @@ def sync_account(conn: sqlite3.Connection, google: Google, key: str, user_id: in
                 event_id = google.insert_event(token, calendar_id, event)
         with conn:
             conn.execute(
-                f"""INSERT INTO calendar_events (user_id, task_id, calendar_id, event_id, sent_hash) VALUES (?, ?, ?, ?, ?)
+                f"""INSERT INTO calendar_events (user_id, task_id, calendar_id, event_id, sent_hash, agreed)
+                    VALUES (?, ?, ?, ?, ?, ?)
                     ON CONFLICT (user_id, task_id) DO UPDATE SET calendar_id = excluded.calendar_id,
-                      event_id = excluded.event_id, sent_hash = excluded.sent_hash, synced_at = {NOW}""",
-                (user_id, task_id, calendar_id, event_id, fingerprint))
+                      event_id = excluded.event_id, sent_hash = excluded.sent_hash, agreed = excluded.agreed,
+                      synced_at = {NOW}""",
+                (user_id, task_id, calendar_id, event_id, fingerprint, json.dumps(fields_of(event))))
         changed += 1
     return changed
 

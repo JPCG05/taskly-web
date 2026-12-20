@@ -36,6 +36,28 @@ class FakeGoogle:
         self.revoked: list[str] = []
         self.calls: list[str] = []
         self.next_id = 0
+        self.log: list[tuple[str, str]] = []  # (calendar id, event id) per change, for the changes feed
+        self.gone: dict[str, dict[str, dict]] = {}  # deleted events, as the feed shows them
+        self.clock = 0
+        self.zone = "America/New_York"
+
+    def touch(self, calendar_id: str, event_id: str) -> None:
+        """A change, as Google notes it: in the feed, with an updated time later than any before."""
+        self.clock += 1
+        event = self.events[calendar_id].get(event_id)
+        if event is not None:
+            event["updated"] = f"2030-01-01T00:00:{self.clock:02d}.000Z"
+        self.log.append((calendar_id, event_id))
+
+    def edit(self, calendar_id: str, event_id: str, **change) -> None:
+        """The person changes an event in Google Calendar."""
+        self.events[calendar_id][event_id].update(change)
+        self.touch(calendar_id, event_id)
+
+    def remove(self, calendar_id: str, event_id: str) -> None:
+        """The person deletes an event in Google Calendar."""
+        self.gone.setdefault(calendar_id, {})[event_id] = self.events[calendar_id].pop(event_id)
+        self.touch(calendar_id, event_id)
 
     def handler(self, request: httpx2.Request) -> httpx2.Response:
         url = request.url
@@ -70,6 +92,16 @@ class FakeGoogle:
         calendar_id, events = parts[2], self.events.get(parts[2])
         if events is None:
             return httpx2.Response(404, json={"error": {"errors": [{"reason": "notFound"}]}})
+        if len(parts) == 4 and request.method == "GET" and "privateExtendedProperty" not in url.params:
+            since = int(url.params.get("syncToken", "-1"))
+            if since > len(self.log):
+                return httpx2.Response(410, json={"error": {"errors": [{"reason": "fullSyncRequired"}]}})
+            if since < 0:
+                items = [{"id": eid, **e} for eid, e in events.items()]
+            else:
+                ids = dict.fromkeys(eid for cid, eid in self.log[since:] if cid == calendar_id)
+                items = [{"id": eid, **events[eid]} if eid in events else {"id": eid, "status": "cancelled"} for eid in ids]
+            return httpx2.Response(200, json={"items": items, "nextSyncToken": str(len(self.log)), "timeZone": self.zone})
         if len(parts) == 4 and request.method == "GET":
             key, value = url.params["privateExtendedProperty"].split("=", 1)
             found = [{"id": eid, **e} for eid, e in events.items()
@@ -79,15 +111,18 @@ class FakeGoogle:
             self.next_id += 1
             event_id = f"ev{self.next_id}"
             events[event_id] = json.loads(request.content)
+            self.touch(calendar_id, event_id)
             return httpx2.Response(200, json={"id": event_id, **events[event_id]})
         event_id = parts[4]
         if event_id not in events:
             return httpx2.Response(410, json={"error": {"errors": [{"reason": "deleted"}]}})
         if request.method == "PUT":
             events[event_id] = json.loads(request.content)
+            self.touch(calendar_id, event_id)
             return httpx2.Response(200, json={"id": event_id, **events[event_id]})
         if request.method == "DELETE":
             del events[event_id]
+            self.touch(calendar_id, event_id)
             return httpx2.Response(204)
         raise AssertionError(f"unexpected {request.method} {url}")
 
@@ -244,6 +279,7 @@ def test_tasks_with_a_due_date_become_events_and_stay_current(app, client, fake,
 
     assert sync(app, settings) == 1
     event = fake.only()
+    event.pop("updated")  # Google's own
     assert event == {
         "summary": "Dentist", "description": "http://testserver/",
         "start": {"date": "2026-12-22"}, "end": {"date": "2026-12-23"},
@@ -253,7 +289,7 @@ def test_tasks_with_a_due_date_become_events_and_stay_current(app, client, fake,
 
     fake.calls.clear()
     assert sync(app, settings) == 0
-    assert fake.calls == []  # nothing changed, nothing sent
+    assert fake.calls == []  # nothing changed, nothing sent (and Google's changes were read moments ago)
 
     client.patch(f"/api/tasks/{task['id']}", json={"due_date": "2026-03-08", "due_time": "01:45",
                                                   "due_zone": "America/New_York"})
@@ -308,16 +344,99 @@ def test_events_go_when_their_task_list_or_choice_does(app, client, fake, settin
     assert fake.events == {"me@example.com": {}, "work#1@group.calendar.google.com": {}}
 
 
-def test_an_event_deleted_in_google_comes_back_when_its_task_changes(app, client, fake, settings):
+def task_of(client, task_id) -> dict:
+    return next(t for l in client.get("/api/sync").json()["lists"] for t in l["tasks"] if t["id"] == task_id)
+
+
+@pytest.fixture
+def look_always(monkeypatch):
+    monkeypatch.setattr(calendar_sync, "LOOK_EVERY", 0.0)  # read Google's changes on every pass
+
+
+def synced_home(app, client, fake, settings, calendar="me@example.com", **fields):
     connect(client, fake)
     home = new_list(client, "Home")
-    client.put(f"/api/google/lists/{home['id']}", json={"calendar_id": "me@example.com"})
-    task = dated(client, home["id"])
+    client.put(f"/api/google/lists/{home['id']}", json={"calendar_id": calendar})
+    task = dated(client, home["id"], **fields)
     sync(app, settings)
-    fake.events["me@example.com"].clear()
+    (event_id,) = fake.events[calendar]
+    return task, event_id
+
+
+def test_an_event_deleted_in_google_takes_the_tasks_due_date(app, client, fake, settings, look_always):
+    task, event_id = synced_home(app, client, fake, settings, repeat="FREQ=WEEKLY")
+    fake.remove("me@example.com", event_id)
+    sync(app, settings)
+    after = task_of(client, task["id"])
+    assert after["due_date"] is None and after["repeat"] is None and after["title"] == "Dentist"  # the task stays
+    assert fake.events["me@example.com"] == {}  # and isn't put back
+    client.patch(f"/api/tasks/{task['id']}", json={"due_date": "2026-12-24"})
+    sync(app, settings)
+    assert fake.only()["start"] == {"date": "2026-12-24"}  # dated again: a new event
+
+
+def test_an_event_deleted_before_its_change_was_read_still_takes_the_due_date(app, client, fake, settings):
+    task, event_id = synced_home(app, client, fake, settings)
+    fake.remove("me@example.com", event_id)
     client.patch(f"/api/tasks/{task['id']}", json={"title": "Dentist at 9"})
+    sync(app, settings)  # Google's changes were read moments ago: the update finds the event gone
+    assert task_of(client, task["id"])["due_date"] is None
+    assert fake.events["me@example.com"] == {}
+
+
+def test_a_change_in_google_comes_back_to_the_task(app, client, fake, settings, look_always):
+    task, event_id = synced_home(app, client, fake, settings)
+    fake.edit("me@example.com", event_id, summary="Dentist, bring the card",
+              start={"dateTime": "2026-12-23T15:30:00-05:00", "timeZone": "America/New_York"},
+              end={"dateTime": "2026-12-23T16:30:00-05:00", "timeZone": "America/New_York"})
     sync(app, settings)
-    assert fake.only()["summary"] == "Dentist at 9"
+    after = task_of(client, task["id"])
+    assert (after["title"], after["due_date"], after["due_time"], after["due_zone"]) == (
+        "Dentist, bring the card", "2026-12-23", "15:30", "America/New_York")
+    # Taskly then puts its own shape back (30 minutes), which isn't read as another change.
+    assert fake.only()["end"]["dateTime"] == "2026-12-23T16:00:00-05:00"
+    fake.calls.clear()
+    sync(app, settings)
+    assert not [c for c in fake.calls if not c.startswith("GET")]
+
+    # Made all-day in Google: the time goes. A time set in a zone of the calendar's own.
+    fake.edit("me@example.com", event_id, start={"date": "2026-12-26"}, end={"date": "2026-12-27"})
+    sync(app, settings)
+    assert (task_of(client, task["id"])["due_date"], task_of(client, task["id"])["due_time"]) == ("2026-12-26", None)
+    fake.edit("me@example.com", event_id, start={"dateTime": "2026-12-27T14:00:00Z"}, end={"dateTime": "2026-12-27T15:00:00Z"})
+    sync(app, settings)
+    after = task_of(client, task["id"])
+    assert (after["due_date"], after["due_time"], after["due_zone"]) == ("2026-12-27", "09:00", "America/New_York")
+
+
+def test_each_side_keeps_its_own_change_and_the_later_one_wins_a_field_both_changed(app, client, fake, settings, look_always):
+    task, event_id = synced_home(app, client, fake, settings)
+    # Google moves the day; Taskly renames: both stay.
+    fake.edit("me@example.com", event_id, start={"date": "2026-12-28"}, end={"date": "2026-12-29"})
+    client.patch(f"/api/tasks/{task['id']}", json={"title": "Dentist (cleaning)"})
+    sync(app, settings)
+    after = task_of(client, task["id"])
+    assert (after["title"], after["due_date"]) == ("Dentist (cleaning)", "2026-12-28")
+    assert fake.only()["summary"] == "Dentist (cleaning)" and fake.only()["start"] == {"date": "2026-12-28"}
+    # Both rename: Google's is later here (its clock is ahead), so it wins.
+    client.patch(f"/api/tasks/{task['id']}", json={"title": "Taskly's name"})
+    fake.edit("me@example.com", event_id, summary="Google's name")
+    sync(app, settings)
+    assert task_of(client, task["id"])["title"] == "Google's name"
+
+
+def test_a_done_tasks_check_mark_and_events_not_from_taskly_are_left_alone(app, client, fake, settings, look_always):
+    task, event_id = synced_home(app, client, fake, settings)
+    client.patch(f"/api/tasks/{task['id']}", json={"done": True})
+    sync(app, settings)
+    assert fake.only()["summary"] == "\u2713 Dentist"
+    fake.events["me@example.com"]["mine"] = {"summary": "Lunch", "start": {"date": "2026-12-22"}}
+    fake.touch("me@example.com", "mine")
+    fake.edit("me@example.com", event_id, description="a note in Google")
+    sync(app, settings)
+    after = task_of(client, task["id"])
+    assert (after["title"], after["done"]) == ("Dentist", True)
+    assert len(client.get("/api/sync").json()["lists"][0]["tasks"]) == 1  # Lunch isn't imported
 
 
 def test_an_event_made_before_a_pass_was_cut_short_is_reused(app, client, fake, settings):

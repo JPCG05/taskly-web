@@ -321,8 +321,9 @@ no change: `reverse_proxy taskly:8000` already passes `/mcp`, `/oauth/` and `/.w
 Each list can put its tasks with a due date on one of your own Google calendars (Personal, Work...), and keep
 them current: a task without a time is an all-day event, one with a time a 30-minute event at that moment,
 and a finished one keeps its event with a check mark first and no reminder. Google Calendar's own reminders
-then ring on your phone and computer. It goes one way for now: a change made in Google Calendar stays there,
-and the task's next change puts the event back as Taskly has it. Design:
+then ring on your phone and computer. It goes both ways: rename or move a Taskly event in Google Calendar and
+the task follows within about a minute (a change made on both sides goes to the later one); delete it there
+and the task loses its due date, but stays. Events you make in Google Calendar stay there. Design:
 `docs/superpowers/specs/2026-12-20-google-calendar-design.md`.
 
 **Using it.** In the menu, **Google Calendar → Connect Google Calendar**, allow both

@@ -181,7 +181,7 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <p class="lede">What the server keeps in its one SQLite file, how the tables point at each other, and what a phone keeps of it.</p>
   <dl class="facts">
     <div><dt>File</dt><dd><code>/data/taskly.db</code> (<code>~/taskly/data</code> on the VM)</dd></div>
-    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 19</code></dd></div>
+    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 20</code></dd></div>
     <div><dt>Journal</dt><dd><code>journal_mode = WAL</code></dd></div>
     <div><dt>Foreign keys</dt><dd><code>ON</code>, set on every connection</dd></div>
     <div><dt>Times</dt><dd><code>2026-09-28T12:00:00Z</code>: UTC text, set by SQLite</dd></div>
@@ -211,7 +211,8 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
         <button type="button" data-version="16" aria-pressed="false">16 · class XP</button>
         <button type="button" data-version="17" aria-pressed="false">17 · Google Calendar</button>
         <button type="button" data-version="18" aria-pressed="false">18 · reminders</button>
-        <button type="button" data-version="19" aria-pressed="true">19 · Quests list</button>
+        <button type="button" data-version="19" aria-pressed="false">19 · Quests list</button>
+        <button type="button" data-version="20" aria-pressed="true">20 · both ways</button>
       </div>
     </div>
     <p class="version-note" id="version-note"></p>
@@ -389,18 +390,18 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <textarea id="svg-out" readonly hidden aria-label="The diagram as SVG"></textarea>
 </section>
 
-<footer class="foot">Drawn from <code>taskly/db.py</code> at schema 19, December 2026.</footer>
+<footer class="foot">Drawn from <code>taskly/db.py</code> at schema 20, December 2026.</footer>
 </main>
 
 <script id="model">
 // The schema as data. The page and docs/data-model.svg are both drawn from it.
 // since/until: the schema versions (PRAGMA user_version) a table, column or reference exists in.
 const MODEL = {
-  version: 19,
+  version: 20,
   // From schema 4 the OAuth tables need a band below the others, from schema 12 the Quest tables another, and
   // from schema 17 Google Calendar's a third.
   canvas: { width: 1160, height: 700, tall: { since: 4, height: 1210 }, taller: { since: 12, height: 2600 },
-            tallest: { since: 17, height: 3160 } },
+            tallest: { since: 17, height: 3160 }, tallest20: { since: 20, height: 3300 } },
   versions: {
     1: { text: "The first schema: one shared list in `todos`, no accounts (Caddy's password guarded the site)." },
     2: { text: "Accounts (phase 1b) add `users` and `sessions`. `todos` gains `created_by` and `done_by`, empty for todos made before." },
@@ -420,7 +421,8 @@ const MODEL = {
     16: { text: "Each class has its own XP: `xp_ledger.hero_class` is the class that earned it. Everything earned before is the knight's." },
     17: { text: "Google Calendar, Taskly to Google: `google_accounts` (a person's connection, its refresh token encrypted with a key kept outside the database), `google_states` (sign-ins under way), `list_calendars` (which of their own calendars a list goes to) and `calendar_events` (the event made for each task) and `google_revocations` (disconnected tokens Google hasn't confirmed revoking yet). Nothing existing changed." },
     18: { text: "Reminders as notifications: `push_subscriptions` (one per device that turned them on), `reminder_settings`, `reminders_sent` (so nothing goes twice) and `server_keys` (the server's push key). Nothing existing changed." },
-    19: { text: "The current schema. `lists.kind`: `'quests'` marks a person's own Quests list, where new quests go and whose calendar shows every quest; it can't be renamed or deleted, and an owner has at most one. Every list there was stays ordinary." },
+    19: { text: "`lists.kind`: `'quests'` marks a person's own Quests list, where new quests go and whose calendar shows every quest; it can't be renamed or deleted, and an owner has at most one. Every list there was stays ordinary." },
+    20: { text: "The current schema. Google Calendar both ways: `calendar_events.agreed` (what both sides last had, so a change on one side can be told from one on the other) and `calendar_syncs` (where reading each calendar's changes left off). Existing events have no `agreed`: Taskly's fields count as agreed." },
   },
   tables: [
     {
@@ -836,8 +838,22 @@ const MODEL = {
         { name: "event_id", sql: "TEXT NOT NULL", note: "Google's. The event also carries the task id (`extendedProperties.private.tasklyTask`)." },
         { name: "sent_hash", sql: "TEXT NOT NULL", note: "SHA-256 of the calendar and the event as sent." },
         { name: "synced_at", sql: "TEXT NOT NULL DEFAULT now" },
+        { name: "agreed", since: 20, sql: "TEXT", note: "JSON `{title, date, time, zone}`: the event as both sides last had it. A field Google changed since and Taskly didn't is Google's; one both changed goes to the later change. NULL (from before): Taskly's." },
       ],
-      code: "`calendar_sync.sync_account`",
+      code: "`calendar_sync.sync_account`, `read_changes`, `merge`",
+    },
+    {
+      id: "calendar_syncs", since: 20, x: 64, y: 3040,
+      short: "where reading a calendar left off",
+      about: "Google Calendar to Taskly: every 30 seconds a pass reads each synced calendar's changes since its sync token. Only events Taskly made for a list's task count; a deleted one takes its task's due date.",
+      key: "Primary key: `(user_id, calendar_id)`.",
+      columns: [
+        { name: "user_id", sql: "INTEGER NOT NULL REFERENCES google_accounts(user_id) ON DELETE CASCADE" },
+        { name: "calendar_id", sql: "TEXT NOT NULL" },
+        { name: "sync_token", sql: "TEXT", note: "Google's. One it no longer knows (410) means reading everything again." },
+        { name: "checked_at", sql: "TEXT" },
+      ],
+      code: "`calendar_sync.read_changes`",
     },
     {
       id: "google_revocations", since: 17, x: 824, y: 2650,
@@ -1020,6 +1036,10 @@ const MODEL = {
       label: "made with", labelT: 0.3,
       card: "A connection has an event per synced task.",
       onDelete: "CASCADE: disconnecting forgets the events (they stay on the calendar)." },
+    { id: "sync-account", since: 20, from: ["calendar_syncs", "user_id"], to: ["google_accounts", "user_id"], sides: ["left", "left"], cascade: true,
+      label: "read with", labelT: 0.5,
+      card: "A connection has a place it read up to per calendar.",
+      onDelete: "CASCADE: disconnecting forgets them." },
   ],
 };
 
@@ -1222,7 +1242,8 @@ function describeVersion(v) {
 
 // The tables diagram as SVG text. standalone: with its own colors, title and legend, for docs/data-model.svg.
 function canvasHeight(v) {
-  const { height, tall, taller, tallest } = MODEL.canvas;
+  const { height, tall, taller, tallest, tallest20 } = MODEL.canvas;
+  if (v >= tallest20.since) return tallest20.height;
   if (v >= tallest.since) return tallest.height;
   if (v >= taller.since) return taller.height;
   return v >= tall.since ? tall.height : height;
