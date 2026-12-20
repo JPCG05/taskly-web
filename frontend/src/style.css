@@ -298,6 +298,15 @@ html { scroll-padding-top: calc(var(--stick-top, 0px) + var(--stick-toolbar, 0px
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .stack label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+
+/* The Reminders panel (Reminders.tsx): a switch per kind, a box before its words. */
+.reminders-title { font-size: 18px; font-weight: 600; }
+.reminder-kinds { margin: 0; padding: 0; border: 0; }
+.reminder-kinds legend { margin-bottom: 8px; padding: 0; }
+.stack label.reminder-option { display: grid; grid-template-columns: 20px 1fr; align-items: start; gap: 12px; font-size: 15px; color: var(--text); }
+.reminder-option input[type="checkbox"] { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--primary); }
+.stack label.reminder-at { flex-direction: row; align-items: center; gap: 10px; margin-top: -4px; padding-left: 32px; font-size: 14px; }
+.card .reminder-at input { height: 38px; padding: 0 12px; }
 .card input, .welcome input {
   min-width: 0;
   height: 44px;

@@ -9,7 +9,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, calendar_sync, db, game_routes, gcal, google_routes, mcp_server, oauth_routes, routes
+from . import (auth, calendar_sync, db, game_routes, gcal, google_routes, mcp_server, oauth_routes, reminder_routes,
+               reminders, routes)
 from .settings import Settings
 
 # On Windows, mimetypes reads .js from the registry, which can say text/plain;
@@ -38,16 +39,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         # The MCP SDK's session manager needs a task group for the app's lifetime; the calendar sync runs
-        # beside it when Google is set up.
-        worker = None
+        # beside it when Google is set up, and the reminders' loop (one process, so one loop) when it's on.
+        workers = []
         if google is not None and settings.google_worker:
             syncer = calendar_sync.Syncer(settings.db_path, google, settings.google_token_key)
-            worker = asyncio.create_task(calendar_sync.run(syncer))
+            workers.append(asyncio.create_task(calendar_sync.run(syncer)))
+        if settings.reminders:
+            workers.append(asyncio.create_task(reminders.loop(settings.db_path)))
         try:
             async with mcp_server.running(agents):
                 yield
         finally:
-            if worker is not None:
+            for worker in workers:
                 worker.cancel()
 
     app = FastAPI(title="Taskly", docs_url="/docs" if docs else None, redoc_url="/redoc" if docs else None,
@@ -58,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     auth.install(app)
     app.include_router(routes.router)
     app.include_router(game_routes.router)
+    app.include_router(reminder_routes.router)
     app.include_router(google_routes.router)
     app.include_router(oauth_routes.router)
     # A route, not a mount: exactly /mcp, the address agents are given (a mount would redirect to /mcp/).

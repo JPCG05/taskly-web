@@ -9,6 +9,7 @@ import { forgetDevice, store, sync } from "./device";
 import { ListsPage } from "./ListsPage";
 import { Login } from "./Login";
 import { isLoggedOut } from "./messages";
+import { forget as forgetPush } from "./push";
 import { prepareForUser } from "./store";
 
 type Screen = { kind: "checking" } | { kind: "login" } | { kind: "connect" } | { kind: "blocked" } | { kind: "lists"; me: string };
@@ -63,6 +64,7 @@ export function App() {
 
   // /api/logout answers 204 even without a session, so this also works after it expired.
   async function logoutAnyway() {
+    await forgetPush(); // this device stops getting this person's reminders
     try {
       await api("POST", "/api/logout");
     } catch {

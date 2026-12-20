@@ -410,7 +410,7 @@ def test_the_app_runs_the_sync_in_the_background(tmp_path, fake, monkeypatch):
 
 def test_migration_17_adds_the_calendar_tables(tmp_path):
     path = str(tmp_path / "taskly.db")
-    assert db.migrate(path) == len(db.MIGRATIONS) == 17
+    assert db.migrate(path) == len(db.MIGRATIONS)
     with closing(db.connect(path)) as conn, conn:
         conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
         conn.execute("INSERT INTO lists (id, name, owner_id) VALUES ('l1', 'Home', 1)")

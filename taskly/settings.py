@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # loads its viewer from a CDN. API_DOCS=true in a local .env turns them on.
     api_docs: bool = False
 
+    # Send reminders to devices (reminders.py) from a loop in the app. Tests turn it off.
+    reminders: bool = True
+
     # Google Calendar (google_routes.py, calendar_sync.py). All three empty: the feature is off and the page
     # hides it. The client is a Google Cloud project's OAuth client (README, "Google Calendar"); the key is a
     # Fernet key that encrypts the stored Google refresh tokens, so the database and its backups alone can't

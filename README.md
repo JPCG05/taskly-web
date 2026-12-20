@@ -203,6 +203,43 @@ never sees or sends your unsent changes.
 reopen the app (still there, "2 changes waiting"), go online, and check another
 device shows the changes.
 
+## Reminders
+
+Taskly can put reminders on your phone and computer as ordinary notifications. Turn them on once on
+each device: menu (☰) → **Reminders** → **Turn on for this device**, and allow notifications when the
+browser asks. **Send a test** checks it.
+
+- **When a task with a time is due:** at that moment, to everyone on its list who has reminders on.
+  Tasks with only a date don't ping; they're in the morning summary.
+- **Each morning** (08:00 unless you change it): what's due today or overdue, and the day's quests.
+  Nothing on, nothing sent.
+- **In the evening,** at the Quest's debrief time (**Close the day at**), if you planned the day and
+  haven't closed it. Not when the Quest's nudges are off.
+
+The switches are yours, on every device; turning reminders on or off is per device. The Quest's
+quiet hours hold them: a due reminder in them is skipped, the morning one waits until they end.
+Hours are in your time zone (the Quest's, which the page sets, else the device's).
+
+How it reaches the device: the browser gives Taskly an address at its push service (Google's for
+Chrome and Android, Microsoft's for Edge), and the server sends the reminder there, encrypted for
+that browser. **Android:** it arrives even with Taskly closed. **Windows:** it shows while Chrome or
+Edge is running (Chrome keeps running in the background by default); with the browser fully closed it
+waits up to 6 hours for it to open. **iPhone:** only from Taskly installed on the Home Screen (iOS 16.4
+or later). The server needs to reach those push services (outbound HTTPS); nothing in Caddy changes.
+Logging out turns them off on that device. A reminder missed while the server was down is dropped,
+not sent late.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/push/key` | The server's public key (VAPID, base64url), for the browser's `pushManager.subscribe` |
+| `PUT /api/push/subscription` | This device's subscription, `{"endpoint", "keys": {"p256dh", "auth"}, "time_zone"}`; only a push service's address (422 otherwise) |
+| `POST /api/push/subscription/remove` | `{"endpoint"}`: this device stops getting reminders |
+| `POST /api/push/test` | `{"endpoint"}`: a test notification now (404: not signed up; 409: the push service refused) |
+| `GET`, `PATCH /api/reminders` | The switches: `{"due", "morning", "morning_at", "debrief"}` (`PATCH` changes what it's given) |
+
+The server's key pair is made on first use and kept in the database (`server_keys`), so backups
+carry it and devices stay signed up across deploys.
+
 ## Talking to it from Claude (MCP)
 
 Taskly is an MCP server: connect it to Claude once, then ask things like "what's
@@ -510,6 +547,7 @@ taskly/
   checklist.py  checklists: how ticking a step moves the task (the same cases as the page's checklist.ts)
   game_rules.py the Quest's rules, pure: levels, XP amounts, streaks, tracker weeks, each class's chapters and props (cases in frontend/src/game.cases.json, shared with the page's gameRules.ts)
   mcp_app.py, knight_card.html   the hero's card in Claude and Duet (the file keeps its old name), and its page
+  reminders.py, reminder_routes.py   reminders as notifications (Web Push): what is due when, the loop that sends them, and the page's endpoints
   game.py       the Quest: profiles, areas, trackers, days and quests, bosses, encounters, XP, and the whole game's state
   snapshot.py   what a user can see (GET /api/sync)
   admin.py      python -m taskly.admin: create and manage accounts
@@ -546,7 +584,8 @@ frontend/
     stage.ts, mageScene.ts, archerScene.ts, druidScene.ts, necromancerScene.ts, monkScene.ts   the other classes' scenes and what they share (with knightWorld.ts, campScene.ts, campKnight.ts and campKit.ts, the only importers of three)
     pickList.ts, screen.ts   which list and which screen are open
     messages.ts   the text shown for API errors
-  public/       the icon (icon.svg) and the PNGs made from it (`npm --prefix frontend run icons`), and classes/, a picture of each class at level 1
+    Reminders.tsx, push.ts   the Reminders panel (menu): notifications on this device, and the reminder switches
+  public/       push-sw.js (the service worker's reminders: shows them, a tap opens Taskly), the icon (icon.svg) and the PNGs made from it (`npm --prefix frontend run icons`), and classes/, a picture of each class at level 1
   vite.config.ts   Vite and the PWA plugin (manifest and service worker)
 tests/
 scripts/deploy.ps1
@@ -560,7 +599,7 @@ docs/
 One SQLite file: `/data/taskly.db` in the container, which is
 `~/taskly/data/taskly.db` on the VM. Deploys back it up and apply new migrations to it, but never replace it.
 
-![The tables in taskly.db at schema 17: users, sessions, lists, list_members and tasks, for AI agents oauth_clients, oauth_codes, oauth_grants and oauth_tokens, for the Quest game_profiles, areas, days, day_quests, bosses, trackers, tracker_logs, encounters and xp_ledger, and for Google Calendar google_accounts, google_states, list_calendars and calendar_events, and the columns that point from one to another](docs/data-model.svg)
+![The tables in taskly.db at schema 18: users, sessions, lists, list_members and tasks, for AI agents oauth_clients, oauth_codes, oauth_grants and oauth_tokens, for the Quest game_profiles, areas, days, day_quests, bosses, trackers, tracker_logs, encounters and xp_ledger, for Google Calendar google_accounts, google_states, list_calendars, calendar_events and google_revocations, and for reminders push_subscriptions, reminder_settings, reminders_sent and server_keys, and the columns that point from one to another](docs/data-model.svg)
 
 [`docs/data-model.html`](docs/data-model.html) is the same diagram, interactive (open it
 from a clone in a browser): select a table, column or line for its rules and the code that
