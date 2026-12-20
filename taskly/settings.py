@@ -20,3 +20,17 @@ class Settings(BaseSettings):
     # FastAPI's /docs, /redoc and /openapi.json. Off on the VM: the site is public and /docs
     # loads its viewer from a CDN. API_DOCS=true in a local .env turns them on.
     api_docs: bool = False
+
+    # Google Calendar (google_routes.py, calendar_sync.py). All three empty: the feature is off and the page
+    # hides it. The client is a Google Cloud project's OAuth client (README, "Google Calendar"); the key is a
+    # Fernet key that encrypts the stored Google refresh tokens, so the database and its backups alone can't
+    # reach anyone's calendar. Make one with: python -m taskly.calendar_sync new-key
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_token_key: str = ""
+    # The background sync. Tests turn it off and run a pass themselves.
+    google_worker: bool = True
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.google_token_key)

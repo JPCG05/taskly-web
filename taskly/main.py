@@ -1,5 +1,7 @@
+import asyncio
 import json
 import mimetypes
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
@@ -7,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, db, game_routes, mcp_server, oauth_routes, routes
+from . import auth, calendar_sync, db, game_routes, gcal, google_routes, mcp_server, oauth_routes, routes
 from .settings import Settings
 
 # On Windows, mimetypes reads .js from the registry, which can say text/plain;
@@ -31,14 +33,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     docs = settings.api_docs
     agents = mcp_server.build(settings)
-    # The MCP SDK's session manager needs a task group for the app's lifetime.
+    google = gcal.Google(settings.google_client_id, settings.google_client_secret) if settings.google_enabled else None
+
+    @asynccontextmanager
+    async def lifespan(app):
+        # The MCP SDK's session manager needs a task group for the app's lifetime; the calendar sync runs
+        # beside it when Google is set up.
+        worker = None
+        if google is not None and settings.google_worker:
+            syncer = calendar_sync.Syncer(settings.db_path, google, settings.google_token_key)
+            worker = asyncio.create_task(calendar_sync.run(syncer))
+        try:
+            async with mcp_server.running(agents):
+                yield
+        finally:
+            if worker is not None:
+                worker.cancel()
+
     app = FastAPI(title="Taskly", docs_url="/docs" if docs else None, redoc_url="/redoc" if docs else None,
-                  openapi_url="/openapi.json" if docs else None, lifespan=lambda app: mcp_server.running(agents))
+                  openapi_url="/openapi.json" if docs else None, lifespan=lifespan)
     app.state.settings = settings
+    app.state.google = google  # None: Google Calendar isn't set up (google_routes answers 404)
     app.add_exception_handler(RequestValidationError, invalid_request)
     auth.install(app)
     app.include_router(routes.router)
     app.include_router(game_routes.router)
+    app.include_router(google_routes.router)
     app.include_router(oauth_routes.router)
     # A route, not a mount: exactly /mcp, the address agents are given (a mount would redirect to /mcp/).
     app.add_route(oauth_routes.MCP_PATH, mcp_server.Guard(agents, settings))

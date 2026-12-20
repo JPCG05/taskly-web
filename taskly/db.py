@@ -292,6 +292,43 @@ MIGRATIONS = [
     """
     ALTER TABLE xp_ledger ADD COLUMN hero_class TEXT NOT NULL DEFAULT 'knight';
     """,
+    # 17: Google Calendar, Taskly to Google (calendar_sync.py). A user's Google connection with its refresh token
+    # encrypted (the key is in .env, never here), the sign-ins under way, which of their own calendars each list
+    # goes to, and the event made for each task. calendar_events has no foreign key to tasks: a deleted task's
+    # row is how the sync knows to delete its event.
+    """
+    CREATE TABLE google_accounts (
+        user_id       INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        email         TEXT    NOT NULL,
+        refresh_token TEXT    NOT NULL,
+        site          TEXT    NOT NULL,
+        connected_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        problem       TEXT
+    );
+    CREATE TABLE google_states (
+        state_hash TEXT    PRIMARY KEY,
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        verifier   TEXT    NOT NULL,
+        expires_at TEXT    NOT NULL
+    );
+    CREATE TABLE list_calendars (
+        list_id       TEXT    NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+        user_id       INTEGER NOT NULL REFERENCES google_accounts(user_id) ON DELETE CASCADE,
+        calendar_id   TEXT    NOT NULL,
+        calendar_name TEXT    NOT NULL,
+        send_notes    INTEGER NOT NULL DEFAULT 0 CHECK (send_notes IN (0, 1)),
+        PRIMARY KEY (list_id, user_id)
+    );
+    CREATE TABLE calendar_events (
+        user_id     INTEGER NOT NULL REFERENCES google_accounts(user_id) ON DELETE CASCADE,
+        task_id     TEXT    NOT NULL,
+        calendar_id TEXT    NOT NULL,
+        event_id    TEXT    NOT NULL,
+        sent_hash   TEXT    NOT NULL,
+        synced_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (user_id, task_id)
+    );
+    """,
 ]
 
 

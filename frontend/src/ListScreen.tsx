@@ -38,7 +38,8 @@ type Props = {
 
 export function ListScreen({ lists, current, me, marks, local, enqueue, found, onChoose, onFocus, onSessionLost }: Props) {
   const wide = useWide();
-  const [panel, setPanel] = useState<Panel>("none");
+  // Back from Google's sign-in (/?google=...): the settings open, where CalendarSettings says how it went.
+  const [panel, setPanel] = useState<Panel>(() => (new URLSearchParams(window.location.search).has("google") ? "settings" : "none"));
   const [error, setError] = useState<string | null>(null);
   // "Due today": only the open tasks due today or overdue. Off for a task opened from search.
   const [dueOnly, setDueOnly] = useState(false);

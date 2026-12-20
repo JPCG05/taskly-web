@@ -1,0 +1,329 @@
+"""Taskly to Google Calendar: each list a person turns it on for puts its tasks with a due date on one of their
+own calendars, and keeps them current (release 1 of docs/superpowers/specs/2026-12-20-google-calendar-design.md).
+
+The sync is a reconcile pass, not a queue: it works out the event each task should have, and sends only
+what differs from what it last sent (calendar_events.sent_hash). So every way a task changes (the page, its
+offline queue, agents, a repeating task's next one, a deleted list) syncs without a hook anywhere, and a
+pass that fails halfway is simply done again. A background task in the app runs a pass every few seconds.
+
+What goes to Google is only an event's title (a check mark first once the task is done), its day or time,
+and a link to Taskly; the notes only for a list with send_notes on. The refresh token is stored encrypted
+with GOOGLE_TOKEN_KEY (Fernet), which lives in .env and never in the database."""
+
+import asyncio
+import hashlib
+import json
+import logging
+import secrets
+import sqlite3
+import sys
+import time
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from cryptography.fernet import Fernet, InvalidToken
+
+from . import db
+from .gcal import Google, GoogleError
+from .settings import Settings
+
+log = logging.getLogger("taskly.calendar")
+
+EVERY = 5.0  # seconds between passes
+EVENT_MINUTES = 30  # a task with a time is an event this long
+STATE_LIFETIME = timedelta(minutes=10)
+NOW = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
+DONE_MARK = "\u2713 "  # ✓
+
+
+class Problem(Exception):
+    """Something the person must fix (shown on the page), not a passing failure."""
+
+
+# The stored refresh token
+
+def seal(key: str, refresh_token: str) -> str:
+    return Fernet(key.encode()).encrypt(refresh_token.encode()).decode()
+
+
+def unseal(key: str, sealed: str) -> str:
+    try:
+        return Fernet(key.encode()).decrypt(sealed.encode()).decode()
+    except (InvalidToken, ValueError):
+        raise Problem("Taskly can't read its Google connection any more (its key changed). Connect again.") from None
+
+
+# Sign-in states: one per "Connect", single use, tied to the Taskly user who started it
+
+def _hash(state: str) -> str:
+    return hashlib.sha256(state.encode()).hexdigest()
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def start_sign_in(conn: sqlite3.Connection, user_id: int, verifier: str) -> str:
+    state = secrets.token_urlsafe(32)
+    expires = _stamp(datetime.now(timezone.utc) + STATE_LIFETIME)
+    with conn:
+        conn.execute(f"DELETE FROM google_states WHERE expires_at < {NOW}")
+        conn.execute("INSERT INTO google_states (state_hash, user_id, verifier, expires_at) VALUES (?, ?, ?, ?)",
+                     (_hash(state), user_id, verifier, expires))
+    return state
+
+
+def take_sign_in(conn: sqlite3.Connection, user_id: int, state: str) -> str | None:
+    """The verifier of this user's sign-in under way with this state, used up; None if there's none."""
+    with conn:
+        row = conn.execute(f"SELECT user_id, verifier FROM google_states WHERE state_hash = ? AND expires_at >= {NOW}",
+                           (_hash(state),)).fetchone()
+        conn.execute("DELETE FROM google_states WHERE state_hash = ?", (_hash(state),))
+    if row is None or row["user_id"] != user_id:
+        return None
+    return row["verifier"]
+
+
+# The connection and each list's calendar
+
+def save_account(conn: sqlite3.Connection, key: str, user_id: int, email: str, refresh_token: str, site: str) -> str | None:
+    """Store a new connection. Answers the refresh token it replaces (to revoke), if any. A different Google
+    account than before starts over: its calendars aren't the old one's."""
+    old = conn.execute("SELECT email, refresh_token FROM google_accounts WHERE user_id = ?", (user_id,)).fetchone()
+    with conn:
+        if old and old["email"] != email:
+            conn.execute("DELETE FROM google_accounts WHERE user_id = ?", (user_id,))
+        conn.execute(
+            """INSERT INTO google_accounts (user_id, email, refresh_token, site) VALUES (?, ?, ?, ?)
+               ON CONFLICT (user_id) DO UPDATE SET email = excluded.email, refresh_token = excluded.refresh_token,
+                 site = excluded.site, connected_at = excluded.connected_at, problem = NULL""",
+            (user_id, email, seal(key, refresh_token), site))
+    if old is None:
+        return None
+    try:
+        return unseal(key, old["refresh_token"])
+    except Problem:
+        return None
+
+
+def account(conn: sqlite3.Connection, user_id: int) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM google_accounts WHERE user_id = ?", (user_id,)).fetchone()
+
+
+def list_choices(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    rows = conn.execute("SELECT list_id, calendar_id, calendar_name, send_notes FROM list_calendars WHERE user_id = ?"
+                        " ORDER BY list_id", (user_id,))
+    return [{"list_id": r["list_id"], "calendar_id": r["calendar_id"], "calendar_name": r["calendar_name"],
+             "send_notes": bool(r["send_notes"])} for r in rows]
+
+
+def set_list_calendar(conn: sqlite3.Connection, user_id: int, list_id: str, calendar: dict | None, send_notes: bool) -> None:
+    """calendar: {id, name}, or None to stop (the next pass deletes the list's events)."""
+    with conn:
+        if calendar is None:
+            conn.execute("DELETE FROM list_calendars WHERE list_id = ? AND user_id = ?", (list_id, user_id))
+        else:
+            conn.execute(
+                """INSERT INTO list_calendars (list_id, user_id, calendar_id, calendar_name, send_notes) VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT (list_id, user_id) DO UPDATE SET calendar_id = excluded.calendar_id,
+                     calendar_name = excluded.calendar_name, send_notes = excluded.send_notes""",
+                (list_id, user_id, calendar["id"], calendar["name"], int(send_notes)))
+
+
+def disconnect(conn: sqlite3.Connection, google: Google | None, key: str, user_id: int) -> bool:
+    """Forget a user's Google connection and revoke it at Google. Its events stay on the calendar, no longer
+    kept current. Called by Disconnect, and wherever agents are disconnected (a password change, the admin's
+    reset-password, disable-user and revoke-sessions). False if there was none."""
+    row = account(conn, user_id)
+    if row is None:
+        return False
+    with conn:
+        conn.execute("DELETE FROM google_accounts WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM google_states WHERE user_id = ?", (user_id,))
+    if google is not None and key:
+        try:
+            google.revoke(unseal(key, row["refresh_token"]))
+        except Problem:
+            pass
+    return True
+
+
+def _set_problem(conn: sqlite3.Connection, user_id: int, problem: str | None) -> None:
+    with conn:
+        conn.execute("UPDATE google_accounts SET problem = ? WHERE user_id = ?", (problem, user_id))
+
+
+# The event a task should have
+
+def event_for(task: sqlite3.Row, send_notes: bool, site: str) -> dict:
+    title = (DONE_MARK if task["status"] == "done" else "") + task["title"]
+    link = f"{site}/"
+    description = f"{task['notes']}\n\n{link}" if send_notes and task["notes"] else link
+    if task["due_time"]:
+        zone = ZoneInfo(task["due_zone"])
+        hour, minute = map(int, task["due_time"].split(":"))
+        start = datetime.combine(date.fromisoformat(task["due_date"]), datetime.min.time()).replace(
+            hour=hour, minute=minute, tzinfo=zone)
+        end = (start.astimezone(ZoneInfo("UTC")) + timedelta(minutes=EVENT_MINUTES)).astimezone(zone)
+        when = {"start": {"dateTime": start.isoformat(), "timeZone": task["due_zone"]},
+                "end": {"dateTime": end.isoformat(), "timeZone": task["due_zone"]}}
+    else:
+        day = date.fromisoformat(task["due_date"])
+        when = {"start": {"date": day.isoformat()}, "end": {"date": (day + timedelta(days=1)).isoformat()}}
+    return {
+        "summary": title,
+        "description": description,
+        **when,
+        # A task doesn't make the person busy; reminders as the calendar's own, none once it's done.
+        "transparency": "transparent",
+        "reminders": {"useDefault": False, "overrides": []} if task["status"] == "done" else {"useDefault": True},
+        "source": {"title": "Taskly", "url": link},
+        "extendedProperties": {"private": {"tasklyTask": task["id"]}},
+    }
+
+
+def _fingerprint(calendar_id: str, event: dict) -> str:
+    return hashlib.sha256(json.dumps([calendar_id, event], sort_keys=True).encode()).hexdigest()
+
+
+# The pass
+
+def wanted(conn: sqlite3.Connection, user_id: int, site: str) -> dict[str, tuple[str, dict]]:
+    """task id → (calendar id, event) for every dated task on a list this user syncs and is still a member of."""
+    rows = conn.execute(
+        """SELECT t.id, t.title, t.status, t.due_date, t.due_time, t.due_zone, t.notes, c.calendar_id, c.send_notes
+           FROM list_calendars c
+           JOIN list_members m ON m.list_id = c.list_id AND m.user_id = c.user_id
+           JOIN tasks t ON t.list_id = c.list_id
+           WHERE c.user_id = ? AND t.due_date IS NOT NULL""", (user_id,))
+    return {row["id"]: (row["calendar_id"], event_for(row, bool(row["send_notes"]), site)) for row in rows}
+
+
+def sync_account(conn: sqlite3.Connection, google: Google, key: str, user_id: int) -> int:
+    """One pass for one connection. Returns how many events it changed. Raises GoogleError or Problem."""
+    row = account(conn, user_id)
+    if row is None:
+        return 0
+    token = unseal(key, row["refresh_token"])
+    want = wanted(conn, user_id, row["site"])
+    have = {r["task_id"]: r for r in conn.execute(
+        "SELECT task_id, calendar_id, event_id, sent_hash FROM calendar_events WHERE user_id = ?", (user_id,))}
+    changed = 0
+
+    for task_id, link in have.items():  # events whose task is gone, undated, or no longer on a synced list
+        if task_id in want and want[task_id][0] == link["calendar_id"]:
+            continue
+        google.delete_event(token, link["calendar_id"], link["event_id"])
+        with conn:
+            conn.execute("DELETE FROM calendar_events WHERE user_id = ? AND task_id = ?", (user_id, task_id))
+        changed += 1
+
+    for task_id, (calendar_id, event) in want.items():
+        fingerprint = _fingerprint(calendar_id, event)
+        link = have.get(task_id)
+        if link is not None and link["calendar_id"] == calendar_id:
+            if link["sent_hash"] == fingerprint:
+                continue
+            event_id = link["event_id"]
+            if not google.update_event(token, calendar_id, event_id, event):
+                # Deleted in Google Calendar. Release 1 only goes one way, so the task puts it back.
+                event_id = google.insert_event(token, calendar_id, event)
+        else:
+            # A new event, unless an earlier pass made one and stopped before it could note it.
+            event_id = google.find_event(token, calendar_id, task_id)
+            if event_id is None or not google.update_event(token, calendar_id, event_id, event):
+                event_id = google.insert_event(token, calendar_id, event)
+        with conn:
+            conn.execute(
+                f"""INSERT INTO calendar_events (user_id, task_id, calendar_id, event_id, sent_hash) VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT (user_id, task_id) DO UPDATE SET calendar_id = excluded.calendar_id,
+                      event_id = excluded.event_id, sent_hash = excluded.sent_hash, synced_at = {NOW}""",
+                (user_id, task_id, calendar_id, event_id, fingerprint))
+        changed += 1
+    return changed
+
+
+class Syncer:
+    """Runs passes for every connection, with each one's failures kept apart: a connection that fails waits
+    longer each time (up to an hour), and one whose access is gone waits for a new sign-in."""
+
+    def __init__(self, db_path: str, google: Google, key: str):
+        self.db_path = db_path
+        self.google = google
+        self.key = key
+        self.waits: dict[int, tuple[float, float]] = {}  # user id -> (next try, last wait)
+
+    def run_once(self, now: float | None = None) -> int:
+        now = time.monotonic() if now is None else now
+        changed = 0
+        with closing(db.connect(self.db_path)) as conn:
+            users = [r["user_id"] for r in conn.execute("SELECT user_id FROM google_accounts WHERE problem IS NULL"
+                                                        " OR problem NOT LIKE 'gone:%'")]
+            for user_id in users:
+                next_try, last = self.waits.get(user_id, (0.0, 0.0))
+                if now < next_try:
+                    continue
+                try:
+                    changed += sync_account(conn, self.google, self.key, user_id)
+                except GoogleError as error:
+                    if error.gone:
+                        _set_problem(conn, user_id, "gone:Google access was taken back. Connect again.")
+                    else:
+                        wait = min(max(last * 2, 30.0), 3600.0)
+                        self.waits[user_id] = (now + wait, wait)
+                        _set_problem(conn, user_id, _words(error))
+                        log.warning("calendar sync for user %s: %s", user_id, error)
+                    continue
+                except Problem as problem:
+                    _set_problem(conn, user_id, f"gone:{problem}")
+                    continue
+                self.waits.pop(user_id, None)
+                if account(conn, user_id)["problem"] is not None:
+                    _set_problem(conn, user_id, None)
+        return changed
+
+
+def _words(error: GoogleError) -> str:
+    if error.status == 0:
+        return "Google can't be reached right now. Taskly keeps trying."
+    if error.status == 403 and error.reason in ("forbidden", "insufficientPermissions", "requiredAccessLevel"):
+        return "Google refused a change on one of the calendars. Pick a calendar you own."
+    if error.status == 404:
+        return "A calendar Taskly writes to is gone. Pick another one."
+    return f"Google refused a change ({error.status} {error.reason}). Taskly keeps trying."
+
+
+def problem_text(problem: str | None) -> str | None:
+    """What the page shows."""
+    if problem is None:
+        return None
+    return problem.removeprefix("gone:")
+
+
+async def run(syncer: Syncer) -> None:
+    """The app's background task: a pass every EVERY seconds, in a thread (sqlite3 and HTTP block)."""
+    while True:
+        try:
+            await asyncio.to_thread(syncer.run_once)
+        except Exception:  # a bug must not end the loop for good
+            log.exception("calendar sync pass failed")
+        await asyncio.sleep(EVERY)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv == ["new-key"]:
+        print(Fernet.generate_key().decode())
+        return 0
+    if argv == ["sync"]:
+        settings = Settings()
+        google = Google(settings.google_client_id, settings.google_client_secret)
+        print(f"{Syncer(settings.db_path, google, settings.google_token_key).run_once()} events changed")
+        return 0
+    print("usage: python -m taskly.calendar_sync new-key | sync", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

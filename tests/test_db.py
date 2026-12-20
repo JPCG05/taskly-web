@@ -416,7 +416,7 @@ def test_migration_14_lets_an_encounter_have_no_link_and_keeps_the_old_ones(tmp_
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(insert, ("e2", "Walk", "", None))
 
-    assert db.migrate(path) == len(db.MIGRATIONS) == 16
+    assert db.migrate(path) == len(db.MIGRATIONS) == 17
     with sqlite3.connect(path) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         assert conn.execute("SELECT id, title, url, state, feedback FROM encounters").fetchall() == [("e1", "Read", "https://example.com", "offered", 1)]
@@ -442,7 +442,7 @@ def test_migration_15_adds_boss_deadlines_and_failed_status(tmp_path, monkeypatc
                 VALUES ('b1', 1, 'a1', 't1', 'Timed', '2026-12-10');
         """)
 
-    assert db.migrate(path) == 16
+    assert db.migrate(path) == 17
     with closing(db.connect(path)) as conn, conn:
         boss = conn.execute("SELECT status, deadline_at FROM bosses WHERE id = 'b1'").fetchone()
         assert (boss["status"], boss["deadline_at"]) == ("active", None)
@@ -460,7 +460,7 @@ def test_migration_16_gives_the_xp_so_far_to_the_knight(tmp_path, monkeypatch):
         conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
         conn.execute(insert, ("day:1",))
 
-    assert db.migrate(path) == len(db.MIGRATIONS) == 16
+    assert db.migrate(path) == len(db.MIGRATIONS) == 17
     with sqlite3.connect(path) as conn:
         conn.execute(insert, ("day:2",))  # an earlier version, deployed again, still pays
         assert conn.execute("SELECT source_key, xp, hero_class FROM xp_ledger ORDER BY id").fetchall() == [
