@@ -349,6 +349,9 @@ token encrypted with `GOOGLE_TOKEN_KEY`, which is only in `.env`, never in the d
    tokens expire. The mode can't be changed later. If Google won't offer it for these scopes, pick
    **External**, add yourself as a test user and press **Publish app**: unverified, Google shows a
    warning screen once, and its tokens don't expire (in **Testing** they would after 7 days).
+   Publishing needs the **Branding** page filled in: home page `https://<site>/`, privacy policy
+   `https://<site>/privacy.html` (`frontend/public/privacy.html`) and `<site>` as an authorized domain.
+   External is also what lets more than one Google account connect (Personal allows only its creator's).
 2. **APIs & Services → Enable APIs** → *Google Calendar API*.
 3. **Data access → Add scopes**: `.../auth/calendar.events.owned` and `.../auth/calendar.calendarlist.readonly`.
 4. **Clients → Create client → Web application**, with the authorized redirect URI
