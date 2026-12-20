@@ -20,3 +20,6 @@ class Settings(BaseSettings):
     # FastAPI's /docs, /redoc and /openapi.json. Off on the VM: the site is public and /docs
     # loads its viewer from a CDN. API_DOCS=true in a local .env turns them on.
     api_docs: bool = False
+
+    # Send reminders to devices (reminders.py) from a loop in the app. Tests turn it off.
+    reminders: bool = True

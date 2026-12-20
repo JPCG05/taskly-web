@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import json
 import mimetypes
 from pathlib import Path
@@ -7,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, db, game_routes, mcp_server, oauth_routes, routes
+from . import auth, db, game_routes, mcp_server, oauth_routes, reminder_routes, reminders, routes
 from .settings import Settings
 
 # On Windows, mimetypes reads .js from the registry, which can say text/plain;
@@ -15,6 +17,20 @@ from .settings import Settings
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("image/webp", ".webp")  # Python 3.12 doesn't know it
+
+
+@contextlib.asynccontextmanager
+async def lifespan(settings: Settings, agents):
+    """The MCP SDK's session manager, and the reminders' loop (one process, so one loop)."""
+    async with mcp_server.running(agents):
+        sender = asyncio.create_task(reminders.loop(settings.db_path)) if settings.reminders else None
+        try:
+            yield
+        finally:
+            if sender is not None:
+                sender.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await sender
 
 
 async def invalid_request(request: Request, exc: RequestValidationError) -> Response:
@@ -33,12 +49,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     agents = mcp_server.build(settings)
     # The MCP SDK's session manager needs a task group for the app's lifetime.
     app = FastAPI(title="Taskly", docs_url="/docs" if docs else None, redoc_url="/redoc" if docs else None,
-                  openapi_url="/openapi.json" if docs else None, lifespan=lambda app: mcp_server.running(agents))
+                  openapi_url="/openapi.json" if docs else None, lifespan=lambda app: lifespan(settings, agents))
     app.state.settings = settings
     app.add_exception_handler(RequestValidationError, invalid_request)
     auth.install(app)
     app.include_router(routes.router)
     app.include_router(game_routes.router)
+    app.include_router(reminder_routes.router)
     app.include_router(oauth_routes.router)
     # A route, not a mount: exactly /mcp, the address agents are given (a mount would redirect to /mcp/).
     app.add_route(oauth_routes.MCP_PATH, mcp_server.Guard(agents, settings))

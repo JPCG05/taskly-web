@@ -292,6 +292,33 @@ MIGRATIONS = [
     """
     ALTER TABLE xp_ledger ADD COLUMN hero_class TEXT NOT NULL DEFAULT 'knight';
     """,
+    # 17: reminders as notifications (reminders.py). A device's push subscription (its address at its push
+    # service and two keys), the user's reminder switches, what was sent (so nothing goes twice), and the
+    # server's own keys (VAPID), kept here so a deploy or a backup keeps every device subscribed.
+    """
+    CREATE TABLE push_subscriptions (
+        endpoint   TEXT    PRIMARY KEY CHECK (endpoint GLOB 'https://*'),
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        p256dh     TEXT    NOT NULL,
+        auth       TEXT    NOT NULL,
+        site       TEXT    NOT NULL,
+        time_zone  TEXT    CHECK (time_zone IS NULL OR time_zone <> ''),
+        created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')));
+    CREATE INDEX push_subscriptions_user_id ON push_subscriptions(user_id);
+    CREATE TABLE reminder_settings (
+        user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        due        INTEGER NOT NULL DEFAULT 1 CHECK (due IN (0, 1)),
+        morning    INTEGER NOT NULL DEFAULT 1 CHECK (morning IN (0, 1)),
+        morning_at TEXT    NOT NULL DEFAULT '08:00'
+                   CHECK (morning_at GLOB '[01][0-9]:[0-5][0-9]' OR morning_at GLOB '2[0-3]:[0-5][0-9]'),
+        debrief    INTEGER NOT NULL DEFAULT 1 CHECK (debrief IN (0, 1)));
+    CREATE TABLE reminders_sent (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        key     TEXT    NOT NULL,
+        sent_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (user_id, key));
+    CREATE TABLE server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    """,
 ]
 
 
