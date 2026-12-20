@@ -181,7 +181,7 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <p class="lede">What the server keeps in its one SQLite file, how the tables point at each other, and what a phone keeps of it.</p>
   <dl class="facts">
     <div><dt>File</dt><dd><code>/data/taskly.db</code> (<code>~/taskly/data</code> on the VM)</dd></div>
-    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 18</code></dd></div>
+    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 19</code></dd></div>
     <div><dt>Journal</dt><dd><code>journal_mode = WAL</code></dd></div>
     <div><dt>Foreign keys</dt><dd><code>ON</code>, set on every connection</dd></div>
     <div><dt>Times</dt><dd><code>2026-09-28T12:00:00Z</code>: UTC text, set by SQLite</dd></div>
@@ -210,7 +210,8 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
         <button type="button" data-version="15" aria-pressed="false">15 · boss deadlines</button>
         <button type="button" data-version="16" aria-pressed="false">16 · class XP</button>
         <button type="button" data-version="17" aria-pressed="false">17 · Google Calendar</button>
-        <button type="button" data-version="18" aria-pressed="true">18 · reminders</button>
+        <button type="button" data-version="18" aria-pressed="false">18 · reminders</button>
+        <button type="button" data-version="19" aria-pressed="true">19 · Quests list</button>
       </div>
     </div>
     <p class="version-note" id="version-note"></p>
@@ -388,14 +389,14 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <textarea id="svg-out" readonly hidden aria-label="The diagram as SVG"></textarea>
 </section>
 
-<footer class="foot">Drawn from <code>taskly/db.py</code> at schema 18, December 2026.</footer>
+<footer class="foot">Drawn from <code>taskly/db.py</code> at schema 19, December 2026.</footer>
 </main>
 
 <script id="model">
 // The schema as data. The page and docs/data-model.svg are both drawn from it.
 // since/until: the schema versions (PRAGMA user_version) a table, column or reference exists in.
 const MODEL = {
-  version: 18,
+  version: 19,
   // From schema 4 the OAuth tables need a band below the others, from schema 12 the Quest tables another, and
   // from schema 17 Google Calendar's a third.
   canvas: { width: 1160, height: 700, tall: { since: 4, height: 1210 }, taller: { since: 12, height: 2600 },
@@ -418,7 +419,8 @@ const MODEL = {
     15: { text: "Bosses may have an optional deadline; when it passes an active boss fails, but its task stays open. SQLite can't change a CHECK, so the table was made again with its rows; existing bosses have no deadline." },
     16: { text: "Each class has its own XP: `xp_ledger.hero_class` is the class that earned it. Everything earned before is the knight's." },
     17: { text: "Google Calendar, Taskly to Google: `google_accounts` (a person's connection, its refresh token encrypted with a key kept outside the database), `google_states` (sign-ins under way), `list_calendars` (which of their own calendars a list goes to) and `calendar_events` (the event made for each task) and `google_revocations` (disconnected tokens Google hasn't confirmed revoking yet). Nothing existing changed." },
-    18: { text: "The current schema. Reminders as notifications: `push_subscriptions` (one per device that turned them on), `reminder_settings`, `reminders_sent` (so nothing goes twice) and `server_keys` (the server's push key). Nothing existing changed." },
+    18: { text: "Reminders as notifications: `push_subscriptions` (one per device that turned them on), `reminder_settings`, `reminders_sent` (so nothing goes twice) and `server_keys` (the server's push key). Nothing existing changed." },
+    19: { text: "The current schema. `lists.kind`: `'quests'` marks a person's own Quests list, where new quests go and whose calendar shows every quest; it can't be renamed or deleted, and an owner has at most one. Every list there was stays ordinary." },
   },
   tables: [
     {
@@ -483,6 +485,7 @@ const MODEL = {
         { name: "owner_id", sql: "INTEGER REFERENCES users(id)", note: "NULL only for the old \"Taskly\" list if it was migrated before any account existed." },
         { name: "created_at", sql: "TEXT NOT NULL DEFAULT now" },
         { name: "updated_at", sql: "TEXT NOT NULL DEFAULT now", note: "Bumped on rename and when ownership is handed over; task changes don't touch it." },
+        { name: "kind", since: 19, sql: "TEXT CHECK (kind IS NULL OR kind = 'quests')", note: "`quests`: the owner's Quests list, made on first use of the Quest; unique per owner (a partial index). NULL: an ordinary list. Handed over, it becomes ordinary." },
       ],
       rules: [
         "Creating a list adds the owner's `list_members` row in the same transaction.",

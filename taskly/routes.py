@@ -182,6 +182,8 @@ def create_list(body: ListBody, user: CurrentUser, conn: Conn) -> dict:
 @router.patch("/api/lists/{list_id}")
 def rename_list(list_id: UUID, body: ListBody, user: CurrentUser, conn: Conn) -> dict:
     require_role(conn, str(list_id), user, owner=True)
+    if lists.is_quest_list(conn, str(list_id)):
+        raise HTTPException(status_code=409, detail="The Quests list keeps its name")
     if not lists.rename_list(conn, str(list_id), body.name):  # deleted since the role check
         raise HTTPException(status_code=404, detail="No such list")
     return snapshot.list_view(conn, str(list_id), user["id"])
@@ -190,6 +192,8 @@ def rename_list(list_id: UUID, body: ListBody, user: CurrentUser, conn: Conn) ->
 @router.delete("/api/lists/{list_id}", status_code=204)
 def delete_list(list_id: UUID, user: CurrentUser, conn: Conn) -> None:
     require_role(conn, str(list_id), user, owner=True)
+    if lists.is_quest_list(conn, str(list_id)):
+        raise HTTPException(status_code=409, detail="The Quests list can't be deleted")
     lists.delete_list(conn, str(list_id))
 
 

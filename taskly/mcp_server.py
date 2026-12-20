@@ -57,11 +57,13 @@ starts it (progress), the last one finishes it (done), and unticking a finished 
 checklist opens it again. Editing the steps never changes the status.
 delete_task removes one for everyone on its list, for good; clear_done removes a list's finished
 tasks, delete_list a whole list, also for everyone and for good. Only a list's owner renames
-(rename_list) or deletes it.
+(rename_list) or deletes it. Each user has a list named Quests (kind "quests"), where new quests go;
+it can't be renamed or deleted.
 Lists can be named by id or by name.
 Taskly is also a game, the Quest: each day the user plans quests, which are ordinary tasks, and closes
 the day in the evening. The daily loop: in the morning call get_game, then plan_day to choose the day's
-quests (add by task_id, or by title and list to make the task; area names the area it counts for);
+quests (add by task_id, or by title to make the task: in the Quests list unless list names another, due
+on the day planned; area names the area it counts for);
 in the evening call close_day, naming what happened to each quest left open: carry (to tomorrow),
 reschedule (to a date, which moves the task's due date) or drop. Finish quests with complete_task as
 usual. XP comes only from closures: a cleared day, a defeated boss, a tracker's weekly target met, an
@@ -110,9 +112,9 @@ NewTaskItem = Annotated[NewTask, WithJsonSchema(NewTask.model_json_schema())]
 class QuestItem(BaseModel):
     """A quest to add to a day: an existing task by task_id, or a new one by title and list."""
     task_id: Annotated[str | None, Field(description="An existing task's id, from list_tasks.")] = None
-    title: Annotated[Title | None, Field(description="With list: the title of a new task to make, due on the day planned.")] = None
+    title: Annotated[Title | None, Field(description="The title of a new task to make, due on the day planned.")] = None
     area: Annotated[str | None, Field(description="The area's name or id the quest counts for. Leave out for none.")] = None
-    list: Annotated[str | None, Field(description="With title: the name or id of the list for the new task.")] = None
+    list: Annotated[str | None, Field(description="With title: the name or id of the list for the new task. Leave out for the Quests list.")] = None
 
 
 class Resolution(BaseModel):
@@ -476,6 +478,8 @@ def build(settings: Settings) -> MCPServer:
         user = _user.get()
         with connection() as conn:
             list_id = _owned_list(conn, user["id"], list)
+            if lists.is_quest_list(conn, list_id):
+                raise ToolError("The Quests list keeps its name.")
             if not lists.rename_list(conn, list_id, name):  # deleted since _owned_list
                 raise ToolError("No such list.")
             return snapshot.list_view(conn, list_id, user["id"])
@@ -498,6 +502,8 @@ def build(settings: Settings) -> MCPServer:
         user = _user.get()
         with connection() as conn:
             list_id = _owned_list(conn, user["id"], list)
+            if lists.is_quest_list(conn, list_id):
+                raise ToolError("The Quests list can't be deleted.")
             view = snapshot.list_view(conn, list_id, user["id"])
             count = conn.execute("SELECT COUNT(*) FROM tasks WHERE list_id = ?", (list_id,)).fetchone()[0]
             lists.delete_list(conn, list_id)
@@ -518,6 +524,7 @@ def build(settings: Settings) -> MCPServer:
         don't list those again, say only what helps. Where no card shows, like a terminal, list them."""
         user = _user.get()
         with connection() as conn:
+            lists.quest_list(conn, user["id"])  # the Quest's own list, made on first use
             return _game_call(lambda: game.state(conn, user["id"], game.today_for(conn, user["id"], today)))
 
     @server.tool(annotations=WRITE, meta=mcp_app.CARD_TOOL_META)
@@ -544,10 +551,11 @@ def build(settings: Settings) -> MCPServer:
                 for item in add or []:
                     if item.task_id:
                         entry = {"task_id": _my_task(conn, user["id"], item.task_id)["id"]}
-                    elif item.title and item.list:
-                        entry = {"new": (find_list(conn, user["id"], item.list), item.title)}
+                    elif item.title:
+                        where = find_list(conn, user["id"], item.list) if item.list else lists.quest_list(conn, user["id"])
+                        entry = {"new": (where, item.title)}
                     else:
-                        raise ToolError("Each quest to add needs a task_id, or a title and a list.")
+                        raise ToolError("Each quest to add needs a task_id or a title.")
                     if item.area:
                         entry["area_id"] = game.find_area(conn, user["id"], item.area)["id"]
                     items.append(entry)

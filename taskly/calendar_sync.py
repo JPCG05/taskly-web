@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import db
+from . import db, lists
 from .gcal import Google, GoogleError
 from .settings import Settings
 
@@ -119,7 +119,9 @@ def list_choices(conn: sqlite3.Connection, user_id: int) -> list[dict]:
 
 
 def my_lists(conn: sqlite3.Connection, user_id: int) -> list[dict]:
-    """Every list the user is on, by name: what the page's Google Calendar window maps to calendars."""
+    """Every list the user is on, by name: what the page's Google Calendar window maps to calendars.
+    The Quests list is made here if it isn't yet, so it can be given a calendar before the first quest."""
+    lists.quest_list(conn, user_id)
     rows = conn.execute("""SELECT l.id, l.name FROM lists l JOIN list_members m ON m.list_id = l.id
                            WHERE m.user_id = ? ORDER BY l.name COLLATE NOCASE, l.id""", (user_id,))
     return [{"id": r["id"], "name": r["name"]} for r in rows]
@@ -252,8 +254,36 @@ def wanted(conn: sqlite3.Connection, user_id: int, site: str) -> dict[str, tuple
            FROM list_calendars c
            JOIN list_members m ON m.list_id = c.list_id AND m.user_id = c.user_id
            JOIN tasks t ON t.list_id = c.list_id
-           WHERE c.user_id = ? AND t.due_date IS NOT NULL""", (user_id,))
-    return {row["id"]: (row["calendar_id"], event_for(row, bool(row["send_notes"]), site)) for row in rows}
+           WHERE c.user_id = ? AND t.due_date IS NOT NULL""", (user_id,)).fetchall()
+    want = {row["id"]: (row["calendar_id"], event_for(row, bool(row["send_notes"]), site)) for row in rows}
+    want.update(quest_events(conn, user_id, site, {(row["id"], row["calendar_id"]) for row in rows}))
+    return want
+
+
+def quest_events(conn: sqlite3.Connection, user_id: int, site: str, listed: set[tuple[str, str]]) -> dict:
+    """The Quests list's calendar also shows every quest of the user's days, wherever its task lives:
+    "q:<task id>:<day>" → (calendar id, event), on the quest's day (at the task's time when it's due that
+    day), open or done (carried, rescheduled, dropped and lapsed ones go). A task already on that calendar
+    through its own list (listed: (task id, calendar id)) shows once, as that."""
+    target = conn.execute(
+        """SELECT c.calendar_id, c.send_notes FROM list_calendars c JOIN lists l ON l.id = c.list_id
+           WHERE c.user_id = ? AND l.owner_id = ? AND l.kind = 'quests'""", (user_id, user_id)).fetchone()
+    if target is None:
+        return {}
+    rows = conn.execute(
+        """SELECT d.day, t.id, t.title, t.status, t.due_date, t.due_time, t.due_zone, t.notes
+           FROM day_quests q JOIN days d ON d.id = q.day_id JOIN tasks t ON t.id = q.task_id
+           WHERE d.user_id = ? AND (q.outcome IS NULL OR q.outcome = 'done')""", (user_id,))
+    found = {}
+    for row in rows:
+        if (row["id"], target["calendar_id"]) in listed:
+            continue
+        same_day = row["due_date"] == row["day"]
+        key = f"q:{row['id']}:{row['day']}"
+        copy = {"id": key, "title": row["title"], "status": row["status"], "notes": row["notes"], "due_date": row["day"],
+                "due_time": row["due_time"] if same_day else None, "due_zone": row["due_zone"] if same_day else None}
+        found[key] = (target["calendar_id"], event_for(copy, bool(target["send_notes"]), site))
+    return found
 
 
 def sync_account(conn: sqlite3.Connection, google: Google, key: str, user_id: int) -> int:

@@ -473,7 +473,7 @@ def test_migration_18_adds_reminders_and_they_go_with_their_user(tmp_path, monke
     with sqlite3.connect(path) as conn:
         conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
 
-    assert db.migrate(path) == len(db.MIGRATIONS) == 18
+    assert db.migrate(path) == len(db.MIGRATIONS)
     with closing(db.connect(path)) as conn, conn:
         conn.execute("INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, site) VALUES ('https://fcm.googleapis.com/x', 1, 'k', 'a', 'https://s')")
         conn.execute("INSERT INTO reminder_settings (user_id) VALUES (1)")
@@ -486,3 +486,19 @@ def test_migration_18_adds_reminders_and_they_go_with_their_user(tmp_path, monke
         conn.execute("DELETE FROM users")
         assert [conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                 for table in ("push_subscriptions", "reminder_settings", "reminders_sent")] == [0, 0, 0]
+
+
+def test_migration_19_gives_each_owner_at_most_one_quests_list(tmp_path, monkeypatch):
+    path = str(tmp_path / "taskly.db")
+    migrate_to(path, 18, monkeypatch)
+    with sqlite3.connect(path) as conn:
+        conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
+        conn.execute("INSERT INTO lists (id, name, owner_id) VALUES ('a', 'Chores', 1)")
+    assert db.migrate(path) == len(db.MIGRATIONS) == 19
+    with closing(db.connect(path)) as conn, conn:
+        assert conn.execute("SELECT kind FROM lists").fetchone()[0] is None  # what was there stays ordinary
+        conn.execute("INSERT INTO lists (id, name, owner_id, kind) VALUES ('q', 'Quests', 1, 'quests')")
+        for bad in ("INSERT INTO lists (id, name, owner_id, kind) VALUES ('q2', 'More', 1, 'quests')",
+                    "INSERT INTO lists (id, name, owner_id, kind) VALUES ('x', 'X', 1, 'other')"):
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(bad)

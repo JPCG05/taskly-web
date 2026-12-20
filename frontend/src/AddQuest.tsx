@@ -3,7 +3,7 @@
 // change, so it works offline. The form stays open for the next one.
 import { useState, type FormEvent } from "react";
 import type { Game, TaskList } from "./api";
-import { pickList, savedList, savedTodayList, saveTodayList } from "./pickList";
+import { pickList, savedList, savedTodayList } from "./pickList";
 import { questChoices } from "./questEdit";
 import { areaOptions, Field, listOptions, Select, TaskChoices } from "./QuestFields";
 import { questChange } from "./questMarks";
@@ -13,10 +13,12 @@ type Props = { game: Game; lists: TaskList[]; enqueue: Enqueue; onClose: () => v
 
 export function AddQuest({ game, lists, enqueue, onClose }: Props) {
   const [title, setTitle] = useState("");
-  const [picked, setPicked] = useState(savedTodayList);
+  const [picked, setPicked] = useState<string | null>(null);
   const [area, setArea] = useState("");
   const { day } = game.day;
-  const list = pickList(lists, picked, savedList());
+  // A new quest goes to the Quests list unless another is picked here (for this form only).
+  const quests = lists.find((l) => l.kind === "quests" && l.role === "owner")?.id ?? null;
+  const list = pickList(lists, picked, quests, savedTodayList(), savedList());
   // An area removed meanwhile on another device would have the server refuse the quest.
   const areaId = game.areas.some((a) => a.id === area) ? area : null;
 
@@ -40,7 +42,7 @@ export function AddQuest({ game, lists, enqueue, onClose }: Props) {
         {game.areas.length > 0 && <Field label="Counts for"><Select value={area} options={areaOptions(game.areas)} onChange={setArea} /></Field>}
         {lists.length > 1 && list && (
           <Field label="List for a new one">
-            <Select value={list} options={listOptions(lists)} onChange={(id) => { setPicked(id); saveTodayList(id); }} />
+            <Select value={list} options={listOptions(lists)} onChange={setPicked} />
           </Field>
         )}
       </div>

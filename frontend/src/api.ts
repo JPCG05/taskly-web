@@ -16,7 +16,8 @@ export type Task = {
   pending?: boolean; // only on this device: a change not sent yet
 };
 export type ChecklistItem = { id: string; text: string; done: boolean };
-export type TaskList = { id: string; name: string; owner: string | null; role: "owner" | "member"; members: string[]; tasks: Task[] };
+// kind "quests": the owner's Quests list (new quests go there), which can't be renamed or deleted; missing from a server from before.
+export type TaskList = { id: string; name: string; owner: string | null; role: "owner" | "member"; members: string[]; tasks: Task[]; kind?: "quests" | null };
 export type ListInfo = Omit<TaskList, "tasks">; // what creating, renaming or adding a member answers
 export type Snapshot = { me: string; lists: TaskList[] };
 
