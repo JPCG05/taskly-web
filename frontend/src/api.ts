@@ -77,6 +77,7 @@ export type Encounter = {
 export type EncounterFeedback = { title: string; kind: "advance" | "explore"; area_id: string | null; feedback: -1 | 1 };
 export type Game = {
   today: string;
+  quest_list?: string; // the owner's Quests list (made by this request on first use); missing from a server from before
   time_zone: string | null;
   daily_quest_count: number;
   settings: GameSettings;

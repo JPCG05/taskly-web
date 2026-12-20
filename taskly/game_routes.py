@@ -162,9 +162,11 @@ class SettingsPatch(BaseModel):
 
 @router.get("/api/game")
 def get_game(user: CurrentUser, conn: Conn, today: DueDate | None = None) -> dict:
-    lists.quest_list(conn, user["id"])  # the Quest's own list, made on first use (the next /api/sync has it)
+    # The Quest's own list, made on first use. Its id goes with the game, so a page whose /api/sync came
+    # just before (without it) knows to ask again before a quest is added somewhere else.
+    quest_list = lists.quest_list(conn, user["id"])
     try:
-        return game.state(conn, user["id"], game.today_for(conn, user["id"], today))
+        return {**game.state(conn, user["id"], game.today_for(conn, user["id"], today)), "quest_list": quest_list}
     except (game.GameError, game.NotFound, game.Conflict) as error:
         raise _refuse(error) from None
 
