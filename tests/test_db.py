@@ -467,13 +467,13 @@ def test_migration_16_gives_the_xp_so_far_to_the_knight(tmp_path, monkeypatch):
             ("day:1", 10, "knight"), ("day:2", 10, "knight")]
 
 
-def test_migration_17_adds_reminders_and_they_go_with_their_user(tmp_path, monkeypatch):
+def test_migration_18_adds_reminders_and_they_go_with_their_user(tmp_path, monkeypatch):
     path = str(tmp_path / "taskly.db")
-    migrate_to(path, 16, monkeypatch)
+    migrate_to(path, 17, monkeypatch)
     with sqlite3.connect(path) as conn:
         conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
 
-    assert db.migrate(path) == len(db.MIGRATIONS) == 17
+    assert db.migrate(path) == len(db.MIGRATIONS) == 18
     with closing(db.connect(path)) as conn, conn:
         conn.execute("INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, site) VALUES ('https://fcm.googleapis.com/x', 1, 'k', 'a', 'https://s')")
         conn.execute("INSERT INTO reminder_settings (user_id) VALUES (1)")

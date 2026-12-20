@@ -181,7 +181,7 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <p class="lede">What the server keeps in its one SQLite file, how the tables point at each other, and what a phone keeps of it.</p>
   <dl class="facts">
     <div><dt>File</dt><dd><code>/data/taskly.db</code> (<code>~/taskly/data</code> on the VM)</dd></div>
-    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 17</code></dd></div>
+    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 18</code></dd></div>
     <div><dt>Journal</dt><dd><code>journal_mode = WAL</code></dd></div>
     <div><dt>Foreign keys</dt><dd><code>ON</code>, set on every connection</dd></div>
     <div><dt>Times</dt><dd><code>2026-09-28T12:00:00Z</code>: UTC text, set by SQLite</dd></div>
@@ -209,7 +209,8 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
         <button type="button" data-version="14" aria-pressed="false">14 · own side quests</button>
         <button type="button" data-version="15" aria-pressed="false">15 · boss deadlines</button>
         <button type="button" data-version="16" aria-pressed="false">16 · class XP</button>
-        <button type="button" data-version="17" aria-pressed="true">17 · reminders</button>
+        <button type="button" data-version="17" aria-pressed="false">17 · Google Calendar</button>
+        <button type="button" data-version="18" aria-pressed="true">18 · reminders</button>
       </div>
     </div>
     <p class="version-note" id="version-note"></p>
@@ -387,16 +388,18 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <textarea id="svg-out" readonly hidden aria-label="The diagram as SVG"></textarea>
 </section>
 
-<footer class="foot">Drawn from <code>taskly/db.py</code> at schema 17, December 2026.</footer>
+<footer class="foot">Drawn from <code>taskly/db.py</code> at schema 18, December 2026.</footer>
 </main>
 
 <script id="model">
 // The schema as data. The page and docs/data-model.svg are both drawn from it.
 // since/until: the schema versions (PRAGMA user_version) a table, column or reference exists in.
 const MODEL = {
-  version: 17,
-  // From schema 4 the OAuth tables need a band below the others, and from schema 12 the Quest tables another.
-  canvas: { width: 1160, height: 700, tall: { since: 4, height: 1210 }, taller: { since: 12, height: 2600 } },
+  version: 18,
+  // From schema 4 the OAuth tables need a band below the others, from schema 12 the Quest tables another, and
+  // from schema 17 Google Calendar's a third.
+  canvas: { width: 1160, height: 700, tall: { since: 4, height: 1210 }, taller: { since: 12, height: 2600 },
+            tallest: { since: 17, height: 3160 } },
   versions: {
     1: { text: "The first schema: one shared list in `todos`, no accounts (Caddy's password guarded the site)." },
     2: { text: "Accounts (phase 1b) add `users` and `sessions`. `todos` gains `created_by` and `done_by`, empty for todos made before." },
@@ -414,7 +417,8 @@ const MODEL = {
     14: { text: "`encounters.url` may be empty: a side quest the person writes on the page needs no link. SQLite can't change a CHECK, so the table was made again with its rows; its columns are the same." },
     15: { text: "Bosses may have an optional deadline; when it passes an active boss fails, but its task stays open. SQLite can't change a CHECK, so the table was made again with its rows; existing bosses have no deadline." },
     16: { text: "Each class has its own XP: `xp_ledger.hero_class` is the class that earned it. Everything earned before is the knight's." },
-    17: { text: "The current schema. Reminders as notifications: `push_subscriptions` (one per device that turned them on), `reminder_settings`, `reminders_sent` (so nothing goes twice) and `server_keys` (the server's push key). Nothing existing changed." },
+    17: { text: "Google Calendar, Taskly to Google: `google_accounts` (a person's connection, its refresh token encrypted with a key kept outside the database), `google_states` (sign-ins under way), `list_calendars` (which of their own calendars a list goes to) and `calendar_events` (the event made for each task) and `google_revocations` (disconnected tokens Google hasn't confirmed revoking yet). Nothing existing changed." },
+    18: { text: "The current schema. Reminders as notifications: `push_subscriptions` (one per device that turned them on), `reminder_settings`, `reminders_sent` (so nothing goes twice) and `server_keys` (the server's push key). Nothing existing changed." },
   },
   tables: [
     {
@@ -775,7 +779,78 @@ const MODEL = {
       code: "`game.py`; the amounts are in `game_rules.py`",
     },
     {
-      id: "push_subscriptions", since: 17, x: 64, y: 1900,
+      id: "google_accounts", since: 17, x: 64, y: 2650,
+      short: "a person's Google Calendar connection",
+      about: "One per Taskly account that connected Google Calendar. Only the server uses it: the page sees the address and calendar names, never a token.",
+      columns: [
+        { name: "user_id", sql: "INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE" },
+        { name: "email", sql: "TEXT NOT NULL", note: "The Google account (its primary calendar's id)." },
+        { name: "refresh_token", sql: "TEXT NOT NULL", note: "Encrypted (Fernet) with `GOOGLE_TOKEN_KEY` from `.env`, which is never in the database or its backups." },
+        { name: "site", sql: "TEXT NOT NULL", note: "Taskly's address when it was connected, for the link in each event." },
+        { name: "connected_at", sql: "TEXT NOT NULL DEFAULT now" },
+        { name: "problem", sql: "TEXT", note: "What the page shows when the sync can't go on; `gone:` first when only a new sign-in helps." },
+      ],
+      rules: [
+        "Disconnect, a password change, `reset-password`, `disable-user` and `revoke-sessions` revoke the token at Google and delete the row.",
+      ],
+      code: "`calendar_sync.py`, `google_routes.py`",
+    },
+    {
+      id: "google_states", since: 17, x: 64, y: 2880,
+      short: "Google sign-ins under way, 10 minutes",
+      about: "Made by Connect, used up when Google sends the person back: the callback must come from the same Taskly user.",
+      columns: [
+        { name: "state_hash", sql: "TEXT PRIMARY KEY", note: "SHA-256 of the state sent to Google." },
+        { name: "user_id", sql: "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE" },
+        { name: "verifier", sql: "TEXT NOT NULL", note: "The PKCE secret the code is swapped with." },
+        { name: "expires_at", sql: "TEXT NOT NULL" },
+      ],
+      code: "`calendar_sync.start_sign_in`, `take_sign_in`",
+    },
+    {
+      id: "list_calendars", since: 17, x: 444, y: 2650,
+      short: "which calendar a list goes to",
+      about: "A list's tasks with a due date go to this calendar of this person's. Any member may sync a list to a calendar of their own.",
+      key: "Primary key: `(list_id, user_id)`.",
+      columns: [
+        { name: "list_id", sql: "TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE" },
+        { name: "user_id", sql: "INTEGER NOT NULL REFERENCES google_accounts(user_id) ON DELETE CASCADE" },
+        { name: "calendar_id", sql: "TEXT NOT NULL", note: "One the person owns (checked with Google when chosen)." },
+        { name: "calendar_name", sql: "TEXT NOT NULL" },
+        { name: "send_notes", sql: "INTEGER NOT NULL DEFAULT 0", note: "1: the tasks' notes go into the events too." },
+      ],
+      code: "`calendar_sync.set_list_calendar`; `PUT /api/google/lists/{id}`",
+    },
+    {
+      id: "calendar_events", since: 17, x: 444, y: 2900,
+      short: "the event made for each task",
+      about: "What the sync last sent. A pass sends only what differs, and deletes the events of tasks that are gone.",
+      key: "Primary key: `(user_id, task_id)`.",
+      columns: [
+        { name: "user_id", sql: "INTEGER NOT NULL REFERENCES google_accounts(user_id) ON DELETE CASCADE" },
+        { name: "task_id", sql: "TEXT NOT NULL", note: "No foreign key: a deleted task's row is how the sync knows to delete its event." },
+        { name: "calendar_id", sql: "TEXT NOT NULL" },
+        { name: "event_id", sql: "TEXT NOT NULL", note: "Google's. The event also carries the task id (`extendedProperties.private.tasklyTask`)." },
+        { name: "sent_hash", sql: "TEXT NOT NULL", note: "SHA-256 of the calendar and the event as sent." },
+        { name: "synced_at", sql: "TEXT NOT NULL DEFAULT now" },
+      ],
+      code: "`calendar_sync.sync_account`",
+    },
+    {
+      id: "google_revocations", since: 17, x: 824, y: 2650,
+      short: "disconnected tokens still to revoke",
+      about: "A connection ends at once on Disconnect (or a password change). If Google couldn't be reached to revoke its token, the token waits here and every sync pass tries again until Google confirms.",
+      columns: [
+        { name: "id", sql: "INTEGER PRIMARY KEY AUTOINCREMENT" },
+        { name: "refresh_token", sql: "TEXT NOT NULL", note: "Still encrypted with `GOOGLE_TOKEN_KEY`; no user: it syncs nothing." },
+        { name: "tries", sql: "INTEGER NOT NULL DEFAULT 1" },
+        { name: "next_at", sql: "TEXT NOT NULL", note: "1 minute after the first try, doubling up to an hour." },
+        { name: "created_at", sql: "TEXT NOT NULL DEFAULT now", note: "Given up on, with a warning, after 30 days." },
+      ],
+      code: "`calendar_sync.disconnect`, `retry_revocations`",
+    },
+    {
+      id: "push_subscriptions", since: 18, x: 64, y: 1900,
       short: "a device that gets reminders",
       about: "One row per device (browser) that turned reminders on: its address at its push service (Google's for Chrome, Microsoft's for Edge) and the keys the reminders are encrypted for. The address is the browser's own, so someone else signing in on that browser takes the row over.",
       columns: [
@@ -792,7 +867,7 @@ const MODEL = {
       code: "`reminders.py`, `reminder_routes.py`",
     },
     {
-      id: "reminder_settings", since: 17, x: 64, y: 2170,
+      id: "reminder_settings", since: 18, x: 64, y: 2170,
       short: "which reminders, per person",
       about: "The person's reminder switches, on all their devices. No row: everything on, the morning summary at 08:00.",
       columns: [
@@ -805,7 +880,7 @@ const MODEL = {
       code: "`reminders.py`",
     },
     {
-      id: "reminders_sent", since: 17, x: 64, y: 2400,
+      id: "reminders_sent", since: 18, x: 64, y: 2400,
       short: "what was sent, for a week",
       about: "Each reminder is written here before it goes out, so a restart or a slow tick never sends it twice. Rows older than 8 days are deleted.",
       key: "Primary key: `(user_id, key)`.",
@@ -817,7 +892,7 @@ const MODEL = {
       code: "`reminders.py`",
     },
     {
-      id: "server_keys", since: 17, x: 824, y: 2330,
+      id: "server_keys", since: 18, x: 824, y: 2330,
       short: "the server's own keys",
       about: "The key pair that signs reminders (VAPID), made on first use. Kept in the database so a deploy or a restored backup keeps every device subscribed.",
       columns: [
@@ -922,6 +997,26 @@ const MODEL = {
       label: "earned in", labelT: 0.5,
       card: "The area that earned the XP; NULL rows belong to the hero.",
       onDelete: "Nothing; areas are archived, never deleted." },
+    { id: "google-user", since: 17, from: ["google_accounts", "user_id"], to: ["users", "id"], sides: ["left", "left"], cascade: true,
+      label: "connected by", labelT: 0.97,
+      card: "A person has at most one Google connection.",
+      onDelete: "CASCADE. Accounts are never deleted, though: disconnecting deletes the row instead." },
+    { id: "state-user", since: 17, from: ["google_states", "user_id"], to: ["users", "id"], sides: ["left", "left"], cascade: true,
+      label: "started by", labelT: 0.98,
+      card: "A person's Google sign-ins under way.",
+      onDelete: "CASCADE." },
+    { id: "calendar-list", since: 17, from: ["list_calendars", "list_id"], to: ["lists", "id"], sides: ["right", "right"], cascade: true,
+      label: "for list", labelT: 0.97,
+      card: "A list can go to one calendar per member who chose one.",
+      onDelete: "CASCADE: deleting a list deletes its choices; the next pass deletes its events." },
+    { id: "calendar-account", since: 17, from: ["list_calendars", "user_id"], to: ["google_accounts", "user_id"], sides: ["left", "right"], cascade: true,
+      label: "of", labelT: 0.5,
+      card: "A connection has a calendar choice per list.",
+      onDelete: "CASCADE: disconnecting deletes the choices." },
+    { id: "event-account", since: 17, from: ["calendar_events", "user_id"], to: ["google_accounts", "user_id"], sides: ["left", "right"], cascade: true,
+      label: "made with", labelT: 0.3,
+      card: "A connection has an event per synced task.",
+      onDelete: "CASCADE: disconnecting forgets the events (they stay on the calendar)." },
   ],
 };
 
@@ -1124,7 +1219,8 @@ function describeVersion(v) {
 
 // The tables diagram as SVG text. standalone: with its own colors, title and legend, for docs/data-model.svg.
 function canvasHeight(v) {
-  const { height, tall, taller } = MODEL.canvas;
+  const { height, tall, taller, tallest } = MODEL.canvas;
+  if (v >= tallest.since) return tallest.height;
   if (v >= taller.since) return taller.height;
   return v >= tall.since ? tall.height : height;
 }

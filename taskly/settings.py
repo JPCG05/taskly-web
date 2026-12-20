@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from cryptography.fernet import Fernet
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Where `npm run build` in frontend/ writes the page. Not in git.
@@ -23,3 +25,29 @@ class Settings(BaseSettings):
 
     # Send reminders to devices (reminders.py) from a loop in the app. Tests turn it off.
     reminders: bool = True
+
+    # Google Calendar (google_routes.py, calendar_sync.py). All three empty: the feature is off and the page
+    # hides it. The client is a Google Cloud project's OAuth client (README, "Google Calendar"); the key is a
+    # Fernet key that encrypts the stored Google refresh tokens, so the database and its backups alone can't
+    # reach anyone's calendar. Make one with: python -m taskly.calendar_sync new-key
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_token_key: str = ""
+    # The background sync. Tests turn it off and run a pass themselves.
+    google_worker: bool = True
+
+    @field_validator("google_token_key")
+    @classmethod
+    def _fernet_key(cls, key: str) -> str:
+        # Checked at start, not when the first sign-in comes back with a token it then couldn't store.
+        if key:
+            try:
+                Fernet(key.encode())
+            except ValueError:
+                raise ValueError("GOOGLE_TOKEN_KEY isn't a Fernet key: make one with "
+                                 "python -m taskly.calendar_sync new-key") from None
+        return key
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.google_token_key)

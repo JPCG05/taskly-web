@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable
 from contextlib import closing
 
-from . import db, lists, oauth, sessions, users
+from . import calendar_sync, db, gcal, lists, oauth, sessions, users
 from .settings import Settings
 
 
@@ -48,18 +48,24 @@ def add_user(conn, args, prompt) -> None:
         print(f"Password: {password}")
 
 
-def _log_out(conn, user: dict) -> str:
-    """End a user's sessions and disconnect their agents (MCP connectors)."""
+def _log_out(conn, user: dict, settings: Settings) -> str:
+    """End a user's sessions and disconnect their agents (MCP connectors) and Google Calendar."""
     ended = sessions.delete_user_sessions(conn, user["id"])
     disconnected = oauth.delete_user_grants(conn, user["id"])
-    return f"{ended} sessions ended, {disconnected} agents disconnected"
+    google = gcal.Google(settings.google_client_id, settings.google_client_secret) if settings.google_enabled else None
+    try:
+        calendar = calendar_sync.disconnect(conn, google, settings.google_token_key, user["id"])
+    finally:
+        if google is not None:
+            google.close()
+    return f"{ended} sessions ended, {disconnected} agents disconnected" + (", Google Calendar disconnected" if calendar else "")
 
 
 def reset_password(conn, args, prompt) -> None:
     user = _user(conn, args.name)
     password, generated = _ask_password(prompt, allow_generated=True)
     users.set_password(conn, user["id"], password)
-    print(f"New password for {user['username']}; {_log_out(conn, user)}.")
+    print(f"New password for {user['username']}; {_log_out(conn, user, args.settings)}.")
     if generated:
         print(f"Password: {password}")
 
@@ -69,7 +75,7 @@ def disable_user(conn, args, prompt) -> None:
     for name, heir in lists.hand_over(conn, user["id"]):
         print(f"{name} now belongs to {heir}.")
     users.set_disabled(conn, user["id"], True)
-    print(f"Disabled {user['username']}; {_log_out(conn, user)}.")
+    print(f"Disabled {user['username']}; {_log_out(conn, user, args.settings)}.")
 
 
 def enable_user(conn, args, prompt) -> None:
@@ -80,7 +86,7 @@ def enable_user(conn, args, prompt) -> None:
 
 def revoke_sessions(conn, args, prompt) -> None:
     user = _user(conn, args.name)
-    print(f"{user['username']}: {_log_out(conn, user)}.")
+    print(f"{user['username']}: {_log_out(conn, user, args.settings)}.")
 
 
 def list_users(conn, args, prompt) -> None:
@@ -111,6 +117,7 @@ def main(argv: list[str] | None = None, *, settings: Settings | None = None,
     args = parser.parse_args(argv)
 
     settings = settings or Settings()
+    args.settings = settings
     db.migrate(settings.db_path)
     with closing(db.connect(settings.db_path)) as conn:
         try:

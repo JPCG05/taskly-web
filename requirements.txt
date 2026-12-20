@@ -7,3 +7,7 @@ python-multipart==0.0.32
 tzdata==2026.5
 # Reminders as notifications (Web Push: encryption and VAPID signing).
 pywebpush==2.5.0
+# Google Calendar (calendar_sync.py, gcal.py): the stored refresh tokens are encrypted, and Google is called
+# over plain HTTP with the MCP SDK's own client.
+cryptography==51.0.1
+httpx2==2.18.1
