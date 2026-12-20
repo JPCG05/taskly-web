@@ -127,7 +127,10 @@ export function GoogleView({ status, note, busy, confirming, onConnect, onChoose
                 : calendars;
               return (
                 <li key={list.id}>
-                  <span className="calendar-list-name">{list.name}</span>
+                  <span className="calendar-list-name">
+                    {list.name}
+                    {list.id === status.quest_list && <small className="hint">Also shows every quest of your days, whatever list it's on.</small>}
+                  </span>
                   <label className="select">
                     <select aria-label={`calendar for ${list.name}`} value={chosen?.calendar_id ?? ""} disabled={busy}
                             onChange={(e) => onChoose(list.id, e.target.value || null, chosen?.send_notes ?? false)}>

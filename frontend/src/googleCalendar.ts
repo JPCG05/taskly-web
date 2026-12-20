@@ -12,6 +12,7 @@ export type GoogleStatus = {
   calendars: Calendar[] | null; // null when Google couldn't be asked
   lists: ListCalendar[];
   my_lists?: { id: string; name: string }[]; // every list the user is on (missing from a server from before)
+  quest_list?: string; // the user's Quests list's id
 };
 
 export const googleStatus = () => api<GoogleStatus>("GET", "/api/google");

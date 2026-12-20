@@ -164,7 +164,7 @@ def test_connecting_keeps_the_token_encrypted_and_away_from_the_page(client, fak
     answer = client.get("/api/google")
     assert answer.json() == {
         "available": True, "connected": True, "email": "me@example.com", "problem": None, "lists": [],
-        "my_lists": [{"id": answer.json()["my_lists"][0]["id"], "name": "Quests"}],
+        "my_lists": [{"id": answer.json()["quest_list"], "name": "Quests"}], "quest_list": answer.json()["quest_list"],
         "calendars": [{"id": "me@example.com", "name": "me@example.com", "primary": True},
                       {"id": "work#1@group.calendar.google.com", "name": "Work", "primary": False}]}
     assert "refresh-1" not in answer.text and "access-1" not in answer.text

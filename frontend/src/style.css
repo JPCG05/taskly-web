@@ -371,6 +371,7 @@ ul.steps { display: flex; flex-direction: column; gap: 4px; padding-left: 20px; 
 .calendar-map { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .calendar-map li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--track); }
 .calendar-list-name { flex: 1 1 140px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.calendar-list-name small { display: block; font-weight: 400; font-size: 13px; }
 .calendar-map .select { flex: 0 1 220px; min-width: 0; }
 .calendar-map .select select { width: 100%; }
 .select option { background: var(--raised); color: var(--text); }
