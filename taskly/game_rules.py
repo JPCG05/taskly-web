@@ -11,7 +11,7 @@ TRACKER_WEEK_XP = 15
 ENCOUNTER_XP = 5
 ENCOUNTERS_PER_DAY_MAX = 2
 SHIELDS_MAX = 2
-HERO_CLASSES = ("knight", "mage", "archer", "druid", "necromancer")
+HERO_CLASSES = ("knight", "mage", "archer", "druid", "necromancer", "monk")
 # What a class's camp gains every 5 levels (frontend/src/campScene.ts draws the knight's), and the chapter that
 # comes with it, from level 1 and then every 5 levels.
 PROPS = {
@@ -25,6 +25,8 @@ PROPS = {
               "floating stones", "waking tree"],
     "necromancer": ["grave candles", "raven", "skeleton", "soul lanterns", "skeleton cat", "ghosts", "bone throne",
                     "skeleton band", "rift", "bone dragon"],
+    "monk": ["paper lanterns", "training dummy", "temple bell", "koi pond", "panda", "cherry tree", "censer", "cranes",
+             "waterfall", "cloud dragon"],
 }
 _CHAPTER_NAMES = {
     "knight": ["On the road", "Made camp", "Squire", "Knight-errant", "Champion", "Outrider", "Oathkeeper",
@@ -37,6 +39,8 @@ _CHAPTER_NAMES = {
               "Archdruid", "Wildshaper", "Sunkeeper", "Treewaker"],
     "necromancer": ["Gravedigger", "Candlelit", "Acolyte", "Bonecaller", "Soulbinder", "Catfriend", "Ghostfriend",
                     "Bone Lord", "Bandleader", "Riftopener", "Dragonraiser"],
+    "monk": ["Novice", "Lanternlit", "Disciple", "Bellringer", "Koikeeper", "Pandafriend", "Blossom", "Master",
+             "Cranedancer", "Stillwater", "Cloud Dragon"],
 }
 CHAPTERS = {
     hero_class: list(zip([50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 1], reversed(names)))

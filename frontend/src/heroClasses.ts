@@ -44,6 +44,14 @@ export const HERO: Record<HeroClass, { name: string; a: string; why: string; ear
     place: "in the ruined chapel",
     still: "/classes/necromancer.webp",
   },
+  monk: {
+    name: "Monk",
+    a: "a monk",
+    why: "You keep a calm head and practise until it’s easy.",
+    earns: "Your mountain temple fills with life as you level up: paper lanterns at level 5, a koi pond and a saffron drape at 20, a cloud dragon at 50.",
+    place: "in the mountain temple",
+    still: "/classes/monk.webp",
+  },
 };
 
 // The class a copy of the game shows: the stored one; the knight when none is chosen (null), when the copy is from

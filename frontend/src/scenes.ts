@@ -8,6 +8,7 @@ const LOAD: Record<HeroClass, () => Promise<BuildScene>> = {
   archer: async () => (await import("./archerScene")).buildArcherScene,
   druid: async () => (await import("./druidScene")).buildDruidScene,
   necromancer: async () => (await import("./necromancerScene")).buildNecromancerScene,
+  monk: async () => (await import("./monkScene")).buildMonkScene,
 };
 
 export const loadScene = (cls: HeroClass): Promise<BuildScene> => LOAD[cls]();

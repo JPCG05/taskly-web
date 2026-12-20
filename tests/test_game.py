@@ -1122,7 +1122,7 @@ def test_each_class_has_its_own_level(conn, uid):
     s = game.state(conn, uid, D)
     assert (s["hero"]["level"], s["hero"]["xp"], s["hero"]["roman"]) == (1, 0, "I")
     assert s["knight"]["class"] == "druid" and s["knight"]["props"] == []
-    assert [c["class"] for c in s["classes"]] == ["knight", "mage", "archer", "druid", "necromancer"]
+    assert [c["class"] for c in s["classes"]] == ["knight", "mage", "archer", "druid", "necromancer", "monk"]
     assert s["classes"][0] == {"class": "knight", "xp": 95, "level": 3, "into": 20, "need": 60, "roman": "III"}
     assert game.card(conn, uid, game.day_of(conn, uid, D), D)["hero"] == {"xp": 0, "level": 1}
     _be(conn, uid, "knight")
@@ -1134,7 +1134,7 @@ def test_a_cleared_day_pays_the_class_of_the_moment_and_once(conn, uid):
     area = game.find_area(conn, uid, "Work")["id"]
     _be(conn, uid, "druid")
     game.plan(conn, uid, D, [{"task_id": _task(conn, uid, "a", True), "area_id": area}], [])
-    assert _class_xp(game.state(conn, uid, D)) == {"knight": 0, "mage": 0, "archer": 0, "druid": 15, "necromancer": 0}
+    assert _class_xp(game.state(conn, uid, D)) == {"knight": 0, "mage": 0, "archer": 0, "druid": 15, "necromancer": 0, "monk": 0}
     _be(conn, uid, "mage")
     s = game.state(conn, uid, D)
     assert _class_xp(s)["druid"] == 15 and _class_xp(s)["mage"] == 0  # the day stays the druid's

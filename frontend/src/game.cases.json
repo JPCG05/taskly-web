@@ -1804,6 +1804,110 @@
     "hero_class": "necromancer"
    },
    "out": "Dragonraiser"
+  },
+  {
+   "name": "monk at 1",
+   "in": {
+    "level": 1,
+    "hero_class": "monk"
+   },
+   "out": "Novice"
+  },
+  {
+   "name": "monk at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "monk"
+   },
+   "out": "Novice"
+  },
+  {
+   "name": "monk at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "monk"
+   },
+   "out": "Lanternlit"
+  },
+  {
+   "name": "monk at 10",
+   "in": {
+    "level": 10,
+    "hero_class": "monk"
+   },
+   "out": "Disciple"
+  },
+  {
+   "name": "monk at 15",
+   "in": {
+    "level": 15,
+    "hero_class": "monk"
+   },
+   "out": "Bellringer"
+  },
+  {
+   "name": "monk at 20",
+   "in": {
+    "level": 20,
+    "hero_class": "monk"
+   },
+   "out": "Koikeeper"
+  },
+  {
+   "name": "monk at 25",
+   "in": {
+    "level": 25,
+    "hero_class": "monk"
+   },
+   "out": "Pandafriend"
+  },
+  {
+   "name": "monk at 30",
+   "in": {
+    "level": 30,
+    "hero_class": "monk"
+   },
+   "out": "Blossom"
+  },
+  {
+   "name": "monk at 35",
+   "in": {
+    "level": 35,
+    "hero_class": "monk"
+   },
+   "out": "Master"
+  },
+  {
+   "name": "monk at 40",
+   "in": {
+    "level": 40,
+    "hero_class": "monk"
+   },
+   "out": "Cranedancer"
+  },
+  {
+   "name": "monk at 45",
+   "in": {
+    "level": 45,
+    "hero_class": "monk"
+   },
+   "out": "Stillwater"
+  },
+  {
+   "name": "monk at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "monk"
+   },
+   "out": "Cloud Dragon"
+  },
+  {
+   "name": "monk at 99",
+   "in": {
+    "level": 99,
+    "hero_class": "monk"
+   },
+   "out": "Cloud Dragon"
   }
  ],
  "class_props": [
@@ -1953,6 +2057,43 @@
     "skeleton band",
     "rift",
     "bone dragon"
+   ]
+  },
+  {
+   "name": "monk at 4",
+   "in": {
+    "level": 4,
+    "hero_class": "monk"
+   },
+   "out": []
+  },
+  {
+   "name": "monk at 5",
+   "in": {
+    "level": 5,
+    "hero_class": "monk"
+   },
+   "out": [
+    "paper lanterns"
+   ]
+  },
+  {
+   "name": "monk at 50",
+   "in": {
+    "level": 50,
+    "hero_class": "monk"
+   },
+   "out": [
+    "paper lanterns",
+    "training dummy",
+    "temple bell",
+    "koi pond",
+    "panda",
+    "cherry tree",
+    "censer",
+    "cranes",
+    "waterfall",
+    "cloud dragon"
    ]
   }
  ]

@@ -41,16 +41,17 @@ test("the start, for someone new", () => {
   expect(html).toMatch(button("Take the test"));
   expect(html).toMatch(button("Pick a class myself"));
   expect(html).not.toContain("Stay a knight");
+  for (const cls of HERO_CLASSES) expect(html).toContain(HERO[cls].still); // the monk too
 });
 
-test("a question, its five answers and Back", () => {
+test("a question, its six answers and Back", () => {
   const html = draw(answer(begin(), "archer"));
   expect(html).toContain("Question 2 of 6");
   expect(html).toContain(">What does a really good day look like?</h1>");
-  for (const text of ["A long list, all crossed off", "No rush, and everything moved a bit", "One thing, done really well", "Something finally clicked", "An old project, alive again"]) {
+  for (const text of ["A long list, all crossed off", "No rush, and everything moved a bit", "One thing, done really well", "Something finally clicked", "An old project, alive again", "Calm all day, and still got it all done"]) {
     expect(html).toMatch(button(text));
   }
-  expect(times(html, 'aria-pressed="false"')).toBe(5);
+  expect(times(html, 'aria-pressed="false"')).toBe(6);
   expect(html).toMatch(button("Back"));
 });
 
@@ -61,7 +62,7 @@ test("after Back the answer given is the pressed one", () => {
   expect(times(html, 'aria-pressed="true"')).toBe(1);
 });
 
-test("the result: the winner, and the other four", () => {
+test("the result: the winner, and the other five", () => {
   const html = draw(result("archer"), { played: true });
   expect(html).toContain(">You sound like an archer.</h1>");
   expect(html).toContain(HERO.archer.why);
@@ -69,7 +70,7 @@ test("the result: the winner, and the other four", () => {
   expect(html).toMatch(button("Be an archer"));
   expect(html).toContain("Or pick another class");
   expect(html).toContain("Each class has its own level, and your knight keeps theirs. You can change your class any time from the menu.");
-  expect(cards(html)).toEqual(["knight", "mage", "druid", "necromancer"]);
+  expect(cards(html)).toEqual(["knight", "mage", "druid", "necromancer", "monk"]);
   expect(html).not.toContain("Your result");
   expect(draw(result("druid"))).toContain("You sound like a druid.");
 });
@@ -86,7 +87,7 @@ test("previewing another class keeps the result marked", () => {
   expect(html).toMatch(button("Be a druid"));
   expect(times(html, "Your result")).toBe(1);
   expect(html).toMatch(/Archer.{0,80}Your result/);
-  expect(cards(html)).toEqual(["knight", "mage", "archer", "necromancer"]);
+  expect(cards(html)).toEqual(["knight", "mage", "archer", "necromancer", "monk"]);
   expect(draw({ ...result("druid"), show: "archer" })).toContain("Or an archer, if you like.");
 });
 

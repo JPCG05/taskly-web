@@ -80,7 +80,7 @@ export type Game = {
   daily_quest_count: number;
   settings: GameSettings;
   hero: Level & { xp: number; roman: string }; // the current class's
-  classes?: ClassLevel[]; // all five; missing in a copy from before each class had its level
+  classes?: ClassLevel[]; // every class; missing in a copy from before each class had its level
   areas: GameArea[];
   compound: { cleared_days: number; value: number; label: string };
   streak: { streak: number; best: number; shields: number };

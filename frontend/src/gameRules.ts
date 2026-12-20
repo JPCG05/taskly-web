@@ -7,7 +7,7 @@ export const TRACKER_WEEK_XP = 15;
 export const ENCOUNTER_XP = 5;
 export const ENCOUNTERS_PER_DAY_MAX = 2;
 export const SHIELDS_MAX = 2;
-export const HERO_CLASSES = ["knight", "mage", "archer", "druid", "necromancer"] as const;
+export const HERO_CLASSES = ["knight", "mage", "archer", "druid", "necromancer", "monk"] as const;
 export type HeroClass = (typeof HERO_CLASSES)[number];
 // What a class's camp gains every 5 levels (campScene.ts draws the knight's), and the chapter that comes with it,
 // from level 1 and then every 5 levels.
@@ -17,6 +17,7 @@ export const PROPS: Record<HeroClass, string[]> = {
   archer: ["leaf shelter", "kettle", "target", "lanterns", "fox", "moon gate", "harp", "bow rack", "tree hall", "white stag"],
   druid: ["flower meadow", "cooking pot", "beehive", "glowing runes", "bear cub", "spring", "butterflies", "totem", "floating stones", "waking tree"],
   necromancer: ["grave candles", "raven", "skeleton", "soul lanterns", "skeleton cat", "ghosts", "bone throne", "skeleton band", "rift", "bone dragon"],
+  monk: ["paper lanterns", "training dummy", "temple bell", "koi pond", "panda", "cherry tree", "censer", "cranes", "waterfall", "cloud dragon"],
 };
 const CHAPTER_NAMES: Record<HeroClass, string[]> = {
   knight: ["On the road", "Made camp", "Squire", "Knight-errant", "Champion", "Outrider", "Oathkeeper", "Gilded Captain", "Forgemaster", "Castellan", "Dragonslayer"],
@@ -24,6 +25,7 @@ const CHAPTER_NAMES: Record<HeroClass, string[]> = {
   archer: ["Wayfarer", "Hidden Camp", "Scout", "Keen Eye", "Nightwatch", "Foxfriend", "Gatekeeper", "Silverleaf", "Bowyer", "Treewarden", "Stagfriend"],
   druid: ["Seedling", "Bloomcaller", "Grovekeeper", "Beekeeper", "Stonewaker", "Bearfriend", "Springkeeper", "Archdruid", "Wildshaper", "Sunkeeper", "Treewaker"],
   necromancer: ["Gravedigger", "Candlelit", "Acolyte", "Bonecaller", "Soulbinder", "Catfriend", "Ghostfriend", "Bone Lord", "Bandleader", "Riftopener", "Dragonraiser"],
+  monk: ["Novice", "Lanternlit", "Disciple", "Bellringer", "Koikeeper", "Pandafriend", "Blossom", "Master", "Cranedancer", "Stillwater", "Cloud Dragon"],
 };
 const CHAPTER_LEVELS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
 

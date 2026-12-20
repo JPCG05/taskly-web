@@ -43,7 +43,7 @@ test("a reward says whose level it waits for", () => {
 });
 
 test("every class has its words", () => {
-  expect(HERO_CLASSES).toEqual(["knight", "mage", "archer", "druid", "necromancer"]);
+  expect(HERO_CLASSES).toEqual(["knight", "mage", "archer", "druid", "necromancer", "monk"]);
   for (const cls of HERO_CLASSES) {
     for (const key of ["name", "a", "why", "earns", "place"] as const) expect(HERO[cls][key].length).toBeGreaterThan(0);
     expect(HERO[cls].still).toBe(`/classes/${cls}.webp`);
@@ -51,4 +51,5 @@ test("every class has its words", () => {
   expect(HERO.archer.a).toBe("an archer");
   expect(HERO.knight.a).toBe("a knight");
   expect(HERO.necromancer.place).toBe("in the ruined chapel");
+  expect(HERO.monk.place).toBe("in the mountain temple");
 });
