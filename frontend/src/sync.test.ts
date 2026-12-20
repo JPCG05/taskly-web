@@ -208,6 +208,26 @@ test("after the task sync it saves the game, asked for the device's day", async 
   expect(stored?.me).toBe("maria");
 });
 
+test("when the game made the Quests list, the lists are downloaded again; once it's there, not", async () => {
+  const quests = { id: "Q", name: "Quests", owner: "maria", role: "owner", members: ["maria"], tasks: [], kind: "quests" };
+  const store = memoryStore();
+  let made = false;
+  const fetchFn = vi.fn(async (path: RequestInfo | URL) => {
+    if (String(path).startsWith("/api/game?")) {
+      made = true;
+      return new Response(JSON.stringify({ ...GAME, quest_list: "Q" }));
+    }
+    return new Response(JSON.stringify({ me: "maria", lists: made ? [quests] : [] }));
+  }) as unknown as typeof fetch;
+  const sync = createSync(store, fetchFn);
+  await sync.request();
+  expect((await store.snapshot())?.data.lists.map((l) => l.id)).toEqual(["Q"]);
+  expect(vi.mocked(fetchFn).mock.calls.map(([p]) => String(p).split("?")[0])).toEqual(["/api/sync", "/api/game", "/api/sync"]);
+  vi.mocked(fetchFn).mockClear();
+  await sync.request();
+  expect(vi.mocked(fetchFn).mock.calls.length).toBe(2); // sync and game only
+});
+
 test("a 404 from /api/game is ignored: no game, still online", async () => {
   const store = memoryStore();
   const sync = createSync(store, server({ "GET /api/game": 404 }).fetchFn);

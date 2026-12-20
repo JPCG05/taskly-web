@@ -549,6 +549,7 @@ def test_everyone_has_a_quests_list_that_keeps_its_name_and_stays(client):
     again = [entry for entry in client.get("/api/sync").json()["lists"] if entry["kind"] == "quests"]
     assert len(first) == 1 and first == again and first[0]["name"] == "Quests" and first[0]["role"] == "owner"
     quests = first[0]["id"]
+    assert client.get("/api/game").json()["quest_list"] == quests  # so the page knows to download the lists again
     assert client.patch(f"/api/lists/{quests}", json={"name": "Other"}).status_code == 409
     assert client.delete(f"/api/lists/{quests}").status_code == 409
     assert client.post("/api/tasks", json={"id": str(uuid.uuid4()), "list_id": quests, "title": "Sweep"}).status_code == 201

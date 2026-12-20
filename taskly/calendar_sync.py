@@ -274,6 +274,7 @@ def quest_events(conn: sqlite3.Connection, user_id: int, site: str, listed: set[
     rows = conn.execute(
         """SELECT d.day, t.id, t.title, t.status, t.due_date, t.due_time, t.due_zone, t.notes
            FROM day_quests q JOIN days d ON d.id = q.day_id JOIN tasks t ON t.id = q.task_id
+           JOIN list_members m ON m.list_id = t.list_id AND m.user_id = d.user_id
            WHERE d.user_id = ? AND (q.outcome IS NULL OR q.outcome = 'done')""", (user_id,))
     found = {}
     for row in rows:

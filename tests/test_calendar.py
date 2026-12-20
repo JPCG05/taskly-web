@@ -676,6 +676,21 @@ def test_the_quests_calendar_shows_every_quest_wherever_its_task_lives(app, clie
     assert fake.events[WORK] == {} and fake.only("me@example.com")["summary"] == "Sweep"
 
 
+def test_a_quest_on_a_list_the_user_left_is_no_longer_sent(app, client, fake, settings):
+    connect(client, fake)
+    quests = quest_list_id(client)
+    client.put(f"/api/google/lists/{quests}", json={"calendar_id": WORK})
+    chores = new_list(client, "Chores")
+    sweep = new_task(client, chores["id"], "Sweep")
+    plan(client, sweep["id"])
+    sync(app, settings)
+    assert fake.only(WORK)["summary"] == "Sweep"
+    with closing(db.connect(settings.db_path)) as conn, conn:  # as if taken off the list
+        conn.execute("DELETE FROM list_members WHERE list_id = ?", (chores["id"],))
+    sync(app, settings)
+    assert fake.events[WORK] == {}
+
+
 def test_without_a_calendar_for_quests_no_copies_are_made(app, client, fake, settings):
     connect(client, fake)
     chores = new_list(client, "Chores")

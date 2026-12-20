@@ -70,22 +70,41 @@ export function createSync(
       if (!goOn(response)) return;
       await store.dequeue(change.seq!);
     }
+    const snapshot = await download();
+    if (!snapshot) return;
+    const game = await fetchGame(snapshot.me);
+    // The game made the Quests list just now (its first use): download the lists again, so the Quest's add
+    // field has it and a new quest lands there. Never decides the connection state: the sync is done.
+    if (game?.quest_list && !snapshot.lists.some((list) => list.id === game.quest_list)) {
+      try {
+        const again = await call("GET", "/api/sync");
+        if (again?.ok) await store.saveSnapshot({ data: (await again.json()) as Snapshot, syncedAt: new Date().toISOString() });
+      } catch (error) {
+        console.warn("Sync after the Quests list failed", error);
+      }
+    }
+  }
+
+  async function download(): Promise<Snapshot | undefined> {
     const response = await call("GET", "/api/sync");
-    if (!goOn(response)) return;
+    if (!goOn(response)) return undefined;
     const snapshot = (await response.json()) as Snapshot;
     await store.saveSnapshot({ data: snapshot, syncedAt: new Date().toISOString() });
     state.connection = "online";
-    await fetchGame(snapshot.me);
+    return snapshot;
   }
 
   // The Quest's copy. Never decides the connection state and never throws: the task sync is done.
-  async function fetchGame(me: string): Promise<void> {
+  async function fetchGame(me: string): Promise<Game | undefined> {
     try {
       const response = await call("GET", `/api/game?today=${localDay(new Date())}`);
-      if (!response || !response.ok) return; // offline, 404 (an older server) or 5xx: keep the old copy
-      await store.saveGame({ data: (await response.json()) as Game, me, syncedAt: new Date().toISOString() });
+      if (!response || !response.ok) return undefined; // offline, 404 (an older server) or 5xx: keep the old copy
+      const data = (await response.json()) as Game;
+      await store.saveGame({ data, me, syncedAt: new Date().toISOString() });
+      return data;
     } catch (error) {
       console.warn("Game fetch failed", error);
+      return undefined;
     }
   }
 
