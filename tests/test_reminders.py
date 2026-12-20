@@ -146,7 +146,9 @@ def test_no_morning_summary_on_an_empty_day_or_without_a_zone(conn, maria, home)
     outbox = Outbox()
     assert reminders.run(conn, at("2026-12-21T13:00"), outbox) == 0
     task(conn, home, maria, "Buy milk", due_date="2026-12-21")
-    assert reminders.run(conn, at("2026-12-21T13:05"), outbox) == 0  # the day was already looked at
+    assert reminders.run(conn, at("2026-12-21T13:05"), outbox) == 1  # added in the window: the summary comes
+    assert reminders.run(conn, at("2026-12-21T13:10"), outbox) == 0  # once
+    outbox.sent.clear()
 
     reminders.subscribe(conn, maria["id"], ENDPOINT, "p256", "auth", "https://taskly.example", None)
     assert reminders.run(conn, at("2026-12-22T13:00"), outbox) == 0  # no zone: no hour to send at
@@ -168,6 +170,9 @@ def test_the_debrief_nudge_comes_only_for_an_open_planned_day(conn, maria, home)
     write = task(conn, home, maria, "Write")
     outbox = Outbox()
     assert reminders.run(conn, at("2026-12-22T01:00"), outbox) == 0  # 20:00, nothing planned
+    game.plan(conn, maria["id"], "2026-12-21", [{"task_id": write["id"]}], [])
+    assert reminders.run(conn, at("2026-12-22T01:30"), outbox) == 1  # planned after 20:00: the nudge still comes
+    outbox.sent.clear()
 
     game.plan(conn, maria["id"], "2026-12-22", [{"task_id": write["id"]}], [])
     assert reminders.run(conn, at("2026-12-23T01:00"), outbox) == 1

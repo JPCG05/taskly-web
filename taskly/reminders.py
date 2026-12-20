@@ -104,6 +104,14 @@ def forget(conn: sqlite3.Connection, endpoint: str) -> None:
         conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
 
 
+def forget_user(conn: sqlite3.Connection, user_id: int) -> int:
+    """Every device of the user stops getting reminders: with sessions, agents and Google, on a password
+    change and the admin's log-outs (a lost phone's lock screen would show task titles). A device still in
+    use signs up again on its next page load (push.renew). Answers how many."""
+    with conn:
+        return conn.execute("DELETE FROM push_subscriptions WHERE user_id = ?", (user_id,)).rowcount
+
+
 def devices(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM push_subscriptions WHERE user_id = ? ORDER BY created_at",
                         (user_id,)).fetchall()
@@ -290,11 +298,13 @@ def pending(conn: sqlite3.Connection, now: datetime) -> list[Reminder]:
         if local is None:
             continue
         today = local.date().isoformat()
-        if wanted["morning"] and _in_window(local, wanted["morning_at"]):
-            found.append(morning(conn, user_id, today) or Reminder(user_id, f"morning:{today}", "", "", ""))
+        # Nothing to say isn't recorded: something added later in the window (a task due today, a day
+        # planned after the debrief time) still gets its reminder, once.
+        if wanted["morning"] and _in_window(local, wanted["morning_at"]) and (note := morning(conn, user_id, today)):
+            found.append(note)
         if (wanted["debrief"] and game_settings.get("nudges") != "off"
-                and _in_window(local, game_settings.get("debrief_at") or "20:00")):
-            found.append(debrief(conn, user_id, today) or Reminder(user_id, f"debrief:{today}", "", "", ""))
+                and _in_window(local, game_settings.get("debrief_at") or "20:00") and (note := debrief(conn, user_id, today))):
+            found.append(note)
     sent = {(r["user_id"], r["key"]) for r in conn.execute("SELECT user_id, key FROM reminders_sent")}
     return [r for r in found if (r.user_id, r.key) not in sent]
 
@@ -358,9 +368,8 @@ def run(conn: sqlite3.Connection, now: datetime, send=None) -> int:
     for reminder in pending(conn, now):
         if not _claim(conn, reminder):
             continue
-        if reminder.title:  # an empty one only marks a day with nothing to say
-            deliver(conn, reminder.user_id, reminder.payload(), send)
-            count += 1
+        deliver(conn, reminder.user_id, reminder.payload(), send)
+        count += 1
     with conn:
         conn.execute("DELETE FROM reminders_sent WHERE sent_at < ?",
                      ((now - KEEP_SENT).strftime("%Y-%m-%dT%H:%M:%SZ"),))

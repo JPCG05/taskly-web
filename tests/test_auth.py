@@ -267,3 +267,16 @@ def test_a_lone_surrogate_in_a_password_is_refused_not_a_crash(client):
 
 def test_logout_tells_the_browser_to_forget_the_device(client):
     assert client.post("/api/logout").headers["clear-site-data"] == '"storage"'
+
+
+def test_change_password_stops_reminders_on_every_device(client, settings):
+    from contextlib import closing
+
+    from taskly import db, reminders
+
+    with closing(db.connect(settings.db_path)) as conn:
+        user_id = conn.execute("SELECT id FROM users WHERE username = 'maria'").fetchone()[0]
+        reminders.subscribe(conn, user_id, "https://fcm.googleapis.com/fcm/send/lost", "p", "a", "https://t", None)
+    assert client.post("/api/me/password", json={"current": PASSWORD, "new": "a brand new one"}).status_code == 204
+    with closing(db.connect(settings.db_path)) as conn:
+        assert reminders.devices(conn, user_id) == []

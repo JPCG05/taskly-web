@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { ApiError } from "./api";
 import { reminderMessage } from "./messages";
 import { deviceHint, keyBytes } from "./push";
@@ -21,4 +21,21 @@ test("why turning reminders on failed", () => {
   expect(reminderMessage(new ApiError(409, "The browser's push service didn't take it."))).toBe("The browser's push service didn't take it.");
   expect(reminderMessage(new DOMException("Registration failed", "AbortError"))).toMatch(/couldn't turn on notifications: Registration failed/);
   expect(reminderMessage(new TypeError("Failed to fetch"))).toMatch(/Can't reach Taskly/);
+});
+
+test("logging out unsubscribes this device whatever the server answers, but not offline", async () => {
+  const { forget } = await import("./push");
+  for (const [answer, unsubscribed] of [[204, true], [401, true], ["network", false]] as const) {
+    let gone = false;
+    const sub = { endpoint: "https://fcm.googleapis.com/x", unsubscribe: async () => (gone = true) };
+    vi.stubGlobal("window", { PushManager: {}, Notification: {} });
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }) } });
+    vi.stubGlobal("fetch", async () => {
+      if (answer === "network") throw new TypeError("Failed to fetch");
+      return new Response(answer === 204 ? null : JSON.stringify({ detail: "Not logged in" }), { status: answer });
+    });
+    await forget();
+    expect([answer, gone]).toEqual([answer, unsubscribed]);
+    vi.unstubAllGlobals();
+  }
 });

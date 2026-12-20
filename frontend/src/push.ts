@@ -91,16 +91,19 @@ export async function renew(): Promise<void> {
   }
 }
 
-// Logging out: this device stops getting this person's reminders. Only once the server has forgotten it, so
-// an offline logout, which fails anyway, leaves reminders on. Never throws.
+// Logging out: this device stops getting this person's reminders. Offline, the logout fails anyway, so
+// reminders stay on. Any answer from the server (a 401 after the session expired, too) means the logout goes
+// ahead: the browser unsubscribes even if the server couldn't forget the device, which it then does at the
+// push service's next 410. Never throws.
 export async function forget(): Promise<void> {
+  let sub: PushSubscription | null = null;
   try {
-    const sub = await subscription();
+    sub = await subscription();
     if (!sub) return;
     await api("POST", "/api/push/subscription/remove", { endpoint: sub.endpoint });
     await sub.unsubscribe();
-  } catch {
-    // offline: the logout fails too
+  } catch (error) {
+    if (sub && error instanceof ApiError) await sub.unsubscribe().catch(() => undefined);
   }
 }
 

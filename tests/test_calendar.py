@@ -84,6 +84,10 @@ class FakeGoogle:
         path = url.path.removeprefix("/calendar/v3")
         if path == "/users/me/calendarList/primary":
             return httpx2.Response(200, json={"id": "me@example.com"})
+        if path.startswith("/users/me/calendarList/"):
+            calendar_id = path.removeprefix("/users/me/calendarList/")
+            return httpx2.Response(200, json={"id": calendar_id}) if calendar_id in self.events else (
+                httpx2.Response(404, json={"error": {"errors": [{"reason": "notFound"}]}}))
         if path == "/users/me/calendarList":
             assert url.params["minAccessRole"] == "owner"
             items = [{"id": cid, **cal} for cid, cal in self.calendars.items() if cal["accessRole"] == "owner"]
@@ -698,3 +702,94 @@ def test_without_a_calendar_for_quests_no_copies_are_made(app, client, fake, set
     plan(client, sweep["id"])
     sync(app, settings)
     assert all(not events for events in fake.events.values())
+
+
+def test_a_google_edit_is_read_before_taskly_replaces_the_event(app, client, fake, settings):
+    task, event_id = synced_home(app, client, fake, settings)  # just read: the next look is 30 s away
+    fake.edit("me@example.com", event_id, summary="Dentist, bring the card")
+    client.patch(f"/api/tasks/{task['id']}", json={"due_date": "2026-12-23"})
+    sync(app, settings)
+    after = task_of(client, task["id"])
+    assert (after["title"], after["due_date"]) == ("Dentist, bring the card", "2026-12-23")
+    assert fake.only()["summary"] == "Dentist, bring the card" and fake.only()["start"] == {"date": "2026-12-23"}
+
+
+def test_a_deleted_calendar_leaves_the_due_dates_alone(app, client, fake, settings):
+    task, _ = synced_home(app, client, fake, settings)
+    del fake.events["me@example.com"]
+    client.patch(f"/api/tasks/{task['id']}", json={"title": "Dentist at 9"})
+    sync(app, settings)
+    assert task_of(client, task["id"])["due_date"] == "2026-12-22"
+    assert "gone" in client.get("/api/google").json()["problem"]
+    print(client.get("/api/google").json())
+
+
+def test_a_missing_calendar_found_on_update_leaves_the_due_date(app, client, fake, settings, monkeypatch):
+    task, _ = synced_home(app, client, fake, settings)
+    monkeypatch.setattr(calendar_sync, "read_changes", lambda *args, **kwargs: 0)  # as if read just before it went
+    del fake.events["me@example.com"]
+    client.patch(f"/api/tasks/{task['id']}", json={"title": "Dentist at 9"})
+    sync(app, settings)
+    assert task_of(client, task["id"])["due_date"] == "2026-12-22"
+    assert "gone" in client.get("/api/google").json()["problem"]
+
+
+def test_events_linked_by_release_1_take_nothing_from_google_the_first_time(app, client, fake, settings, look_always):
+    task, event_id = synced_home(app, client, fake, settings)
+    with closing(db.connect(settings.db_path)) as conn, conn:  # as release 1 left them
+        conn.execute("UPDATE calendar_events SET agreed = NULL")
+        conn.execute("DELETE FROM calendar_syncs")
+    fake.edit("me@example.com", event_id, summary="Renamed in Google long ago")
+    sync(app, settings)
+    assert task_of(client, task["id"])["title"] == "Dentist"
+    assert fake.only()["summary"] == "Dentist"  # Taskly's version goes back and is the agreed one
+    fake.edit("me@example.com", event_id, summary="Renamed now")
+    sync(app, settings)
+    assert task_of(client, task["id"])["title"] == "Renamed now"
+
+
+def test_a_title_starting_with_the_check_mark_keeps_it(app, client, fake, settings, look_always):
+    task, event_id = synced_home(app, client, fake, settings, title="✓ Buy milk")
+    fake.edit("me@example.com", event_id, start={"date": "2026-12-24"}, end={"date": "2026-12-25"})
+    sync(app, settings)
+    after = task_of(client, task["id"])
+    assert (after["title"], after["due_date"]) == ("✓ Buy milk", "2026-12-24")
+
+
+def test_an_event_that_fails_is_skipped_and_the_others_come_back(app, client, fake, settings, look_always, monkeypatch):
+    task, event_id = synced_home(app, client, fake, settings)
+    other = dated(client, task["list_id"], "Haircut")
+    sync(app, settings)
+    other_event = next(e for e in fake.events["me@example.com"] if e != event_id)
+    real = calendar_sync._apply
+
+    def apply(conn, user_id, task_id, change):
+        if task_id == task["id"]:
+            raise ValueError("a date Taskly can't take")
+        real(conn, user_id, task_id, change)
+
+    monkeypatch.setattr(calendar_sync, "_apply", apply)
+    fake.edit("me@example.com", event_id, summary="Dentist?")
+    fake.edit("me@example.com", other_event, summary="Haircut at 5")
+    sync(app, settings)
+    assert task_of(client, other["id"])["title"] == "Haircut at 5"
+    assert task_of(client, task["id"])["title"] == "Dentist"
+
+
+def test_a_crash_in_one_connection_doesnt_stop_the_pass(app, client, fake, settings, monkeypatch):
+    synced_home(app, client, fake, settings)
+    monkeypatch.setattr(calendar_sync, "sync_account", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError()))
+    assert sync(app, settings) == 0  # logged and waited on, not raised
+
+
+def test_a_quest_on_another_day_than_its_tasks_own_event_shows_on_its_day(app, client, fake, settings):
+    connect(client, fake)
+    quests = quest_list_id(client)
+    client.put(f"/api/google/lists/{quests}", json={"calendar_id": WORK})
+    chores = new_list(client, "Chores")
+    client.put(f"/api/google/lists/{chores['id']}", json={"calendar_id": WORK})
+    sweep = dated(client, chores["id"], "Sweep", due_date="2026-12-28")  # due next week, a quest today
+    plan(client, sweep["id"])
+    sync(app, settings)
+    starts = sorted(e["start"]["date"] for e in fake.events[WORK].values())
+    assert starts == [DAY, "2026-12-28"]
