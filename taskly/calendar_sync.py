@@ -132,20 +132,23 @@ def set_list_calendar(conn: sqlite3.Connection, user_id: int, list_id: str, cale
 
 
 def disconnect(conn: sqlite3.Connection, google: Google | None, key: str, user_id: int) -> bool:
-    """Forget a user's Google connection and revoke it at Google. Its events stay on the calendar, no longer
+    """Revoke a user's Google connection at Google, then forget it. Its events stay on the calendar, no longer
     kept current. Called by Disconnect, and wherever agents are disconnected (a password change, the admin's
-    reset-password, disable-user and revoke-sessions). False if there was none."""
+    reset-password, disable-user and revoke-sessions). False if there was none, or if this server can't
+    revoke it (Google isn't set up here): then the row stays, unused, so a server set up again revokes it.
+    A token the key can't read any more can't be revoked by anyone here, and goes."""
     row = account(conn, user_id)
-    if row is None:
+    if row is None or google is None or not key:
         return False
+    try:
+        token = unseal(key, row["refresh_token"])
+    except Problem:
+        token = None
+    if token is not None and not google.revoke(token):
+        log.warning("Google didn't confirm revoking user %s's access; forgetting it anyway", user_id)
     with conn:
         conn.execute("DELETE FROM google_accounts WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM google_states WHERE user_id = ?", (user_id,))
-    if google is not None and key:
-        try:
-            google.revoke(unseal(key, row["refresh_token"]))
-        except Problem:
-            pass
     return True
 
 

@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from cryptography.fernet import Fernet
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Where `npm run build` in frontend/ writes the page. Not in git.
@@ -30,6 +32,18 @@ class Settings(BaseSettings):
     google_token_key: str = ""
     # The background sync. Tests turn it off and run a pass themselves.
     google_worker: bool = True
+
+    @field_validator("google_token_key")
+    @classmethod
+    def _fernet_key(cls, key: str) -> str:
+        # Checked at start, not when the first sign-in comes back with a token it then couldn't store.
+        if key:
+            try:
+                Fernet(key.encode())
+            except ValueError:
+                raise ValueError("GOOGLE_TOKEN_KEY isn't a Fernet key: make one with "
+                                 "python -m taskly.calendar_sync new-key") from None
+        return key
 
     @property
     def google_enabled(self) -> bool:

@@ -126,13 +126,15 @@ class Google:
         with self._lock:
             self._access.pop(_key(refresh_token), None)
 
-    def revoke(self, refresh_token: str) -> None:
-        """Take back Taskly's access at Google. Best effort: a token Google no longer knows is fine."""
+    def revoke(self, refresh_token: str) -> bool:
+        """Take back Taskly's access at Google. True once Google has no such access (a token it no longer
+        knows, 400, counts); False if it couldn't be asked."""
         self.forget(refresh_token)
         try:
-            self._send("POST", REVOKE, data={"token": refresh_token})
+            response = self._send("POST", REVOKE, data={"token": refresh_token})
         except GoogleError:
-            pass
+            return False
+        return response.status_code in (200, 400)
 
     # Calendar API
 

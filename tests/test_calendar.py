@@ -420,3 +420,25 @@ def test_migration_17_adds_the_calendar_tables(tmp_path):
         conn.execute("DELETE FROM google_accounts")
         assert conn.execute("SELECT COUNT(*) FROM list_calendars").fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM calendar_events").fetchone()[0] == 0
+
+
+def test_a_bad_token_key_stops_the_server_at_start(tmp_path):
+    with pytest.raises(ValueError, match="new-key"):
+        make_settings(tmp_path, google_client_id="id", google_client_secret="secret", google_token_key="not a key")
+
+
+def test_a_server_without_google_keeps_a_connection_it_cannot_revoke(client, fake, settings):
+    connect(client, fake)
+    with closing(db.connect(settings.db_path)) as conn:
+        assert calendar_sync.disconnect(conn, None, "", 1) is False
+        assert calendar_sync.account(conn, 1) is not None  # still there for a configured server to revoke
+        assert calendar_sync.disconnect(conn, client.app.state.google, KEY, 1) is True
+        assert calendar_sync.account(conn, 1) is None
+    assert fake.revoked == ["refresh-1"]
+
+
+def test_disconnecting_while_google_is_down_still_forgets(app, client, fake, settings):
+    connect(client, fake)
+    app.state.google.http._transport = httpx2.MockTransport(lambda request: httpx2.Response(503))
+    assert client.delete("/api/google").status_code == 204
+    assert client.get("/api/google").json()["connected"] is False
