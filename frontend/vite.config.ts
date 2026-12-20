@@ -30,6 +30,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Reminders: the push and notificationclick handlers (public/push-sw.js).
+        importScripts: ["push-sw.js"],
         // The fonts too (Archivo, bundled from @fontsource) and the classes' stills, so the page looks the same offline.
         globPatterns: ["**/*.{js,css,html,ico,png,svg,webp,woff2}"],
         // The page handles data itself (store.ts, sync.ts); the service worker only serves the page's files.

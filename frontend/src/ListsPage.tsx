@@ -28,6 +28,7 @@ import { useTimer } from "./useTimer";
 import { within } from "./useGameCall";
 import { useWide } from "./useWide";
 import { applyQueue } from "./view";
+import { renew as renewPush } from "./push";
 
 type Props = { username: string; notes: ReactNode; onLogout: () => void; onSessionLost: () => void };
 
@@ -63,6 +64,11 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     };
     document.addEventListener("input", note);
     return () => document.removeEventListener("input", note);
+  }, []);
+
+  // Once per page load: this device's reminders subscription, told to the server again (push.ts).
+  useEffect(() => {
+    void renewPush();
   }, []);
 
   // A tab shows from the device's copy until the game arrives; the test then opens instead of drawing it once more.
