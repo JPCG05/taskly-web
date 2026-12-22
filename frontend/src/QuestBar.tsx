@@ -47,6 +47,8 @@ export function QuestBar({ game, lists, covered, enqueue, onOpen }: Props) {
   const boss = bosses[0];
   const allTrackers = game.trackers.filter((tracker) => !tracker.archived);
   const trackers = allTrackers.slice(0, row && (tight || (game.areas.length > 5 && !roomy)) ? 1 : 2);
+  // In the tightest row, the "+N" itself needs the room of two.
+  const areas = game.areas.slice(0, row && tight && game.areas.length > AREAS ? AREAS - 2 : AREAS);
   const more = (count: number, what: string) => count > 0 && (
     <button type="button" className="bar-pill" aria-label={`${count} more ${what}: open the camp`} onClick={() => onOpen()}>+{count}</button>
   );
@@ -88,7 +90,7 @@ export function QuestBar({ game, lists, covered, enqueue, onOpen }: Props) {
       {(game.areas.length > 0 || boss || trackers.length > 0) && (
         <div className="bar-more">
           <ul className={game.areas.length > 5 ? "bar-areas many" : "bar-areas"} aria-label="Areas">
-            {game.areas.slice(0, AREAS).map((area) => (
+            {areas.map((area) => (
               <li key={area.id} title={`${area.name}: ${levelLine(area.level, area.roman)}`}>
                 <span className="bar-area" aria-label={areaLabel(area)}>
                   {area.emoji && <span aria-hidden="true">{area.emoji}</span>}
@@ -98,6 +100,7 @@ export function QuestBar({ game, lists, covered, enqueue, onOpen }: Props) {
                 <Bar value={area.into} max={area.need} label={`${area.name}: ${area.into} of ${area.need} XP to ${levelLine(area.level + 1, roman(area.level + 1))}`} />
               </li>
             ))}
+            {game.areas.length > areas.length && <li className="bar-rest">{more(game.areas.length - areas.length, "areas")}</li>}
           </ul>
           {boss && (
             <button type="button" className="bar-boss" title={boss.title} aria-label={`boss "${boss.title}", ${boss.hp} of ${boss.max_hp} HP left: open the camp`}

@@ -1329,6 +1329,7 @@ button.bar-pill:hover:not(:disabled) { background: #41364f; }
 .bar-areas { display: flex; flex-wrap: wrap; gap: 8px 18px; min-width: 0; }
 .bar-areas:empty { display: none; }
 .bar-areas li { display: grid; grid-template-columns: minmax(0, auto) auto; align-items: baseline; justify-content: space-between; gap: 4px 8px; min-width: 0; }
+.bar-areas .bar-rest { display: block; align-self: center; }
 .bar-areas b { font-weight: 600; color: var(--quest-gold); }
 .bar-areas .bar-meter { grid-column: 1 / -1; }
 .bar-area { display: flex; gap: 6px; min-width: 0; }
