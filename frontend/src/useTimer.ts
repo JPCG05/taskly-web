@@ -1,5 +1,5 @@
-// The pomodoro timer for React. It lives above the screens, so it keeps running on the List and
-// the Board, and in localStorage, so it survives a reload or closing the installed app.
+// The pomodoro timer for React. It lives above the screens, so it keeps running with
+// its window closed, and in localStorage, so it survives a reload or closing the installed app.
 import { useCallback, useEffect, useState } from "react";
 import { finishDue, initialTimer, parseTimer, type Timer } from "./timer";
 

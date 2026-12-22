@@ -1,9 +1,10 @@
-// The add bar, on the List and Today screens. Once a title is typed, a section opens under it with
+// The add bar, over the tasks of Today and of a list. Once a title is typed, a section opens under it with
 // the new task's due date (and repeat: the task rows' DuePicker), notes and checklist, one open at a
 // time; it stays while anything is in it and closes as the task is added. Enter in the title adds
 // it, as does Ctrl+Enter in the notes. defaultDay: the due date it gets unless another is picked
 // (Today and the List's "Due today" add tasks due today, so they don't vanish as they're added).
-// The device picks the task's id. The bar and the section stay at the top while the page scrolls.
+// The device picks the task's id. The bar and the section stay at the top while the page scrolls. picker: Today's
+// choice of list, in the bar on a phone and in the section when wide, where the bar shares its row.
 import { CalendarDays, CalendarPlus, ListChecks, NotebookPen, NotebookText, Plus, Repeat } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { deviceZone, dueOf, localDay } from "./due";
@@ -25,7 +26,7 @@ export function AddTask({ listId, label, placeholder, defaultDay, now, wide, enq
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [panel, setPanel] = useState<Panel>(null);
   const titleInput = useRef<HTMLInputElement>(null);
-  const pinned = useHeightVar("--stick-add"); // style.css, "Pinned"
+  const pinned = useHeightVar(wide ? null : "--stick-add"); // style.css, "Pinned"; wide, the row it's in is (WorkScreen.tsx)
   const change = (more: Partial<Draft>) => setDraft((d) => ({ ...d, ...more }));
   const toggle = (which: Panel) => setPanel(panel === which ? null : which);
 
@@ -61,7 +62,7 @@ export function AddTask({ listId, label, placeholder, defaultDay, now, wide, enq
       <form className="add-bar" onSubmit={add} autoComplete="off">
         <input ref={titleInput} name="title" aria-label={label} value={draft.title} onChange={(e) => change({ title: e.target.value })}
           maxLength={500} placeholder={placeholder} />
-        {picker}
+        {!wide && picker}
         <button type="submit" className="primary add" aria-label={wide ? undefined : "Add"}>
           <Plus size={wide ? 18 : 20} strokeWidth={2.5} aria-hidden="true" />
           {wide && "Add"}
@@ -70,6 +71,7 @@ export function AddTask({ listId, label, placeholder, defaultDay, now, wide, enq
       {draftOpen(draft) && (
         <div className="add-extras" role="group" aria-label="due date, notes and checklist of the new task">
           <div className="add-chips">
+            {wide && picker}
             <button type="button" className={due ? `add-chip has due-${due.kind}` : "add-chip"} aria-expanded={panel === "due"}
               title={due ? (repeats ? `${due.full} · ${repeats}` : due.full) : undefined} onClick={() => toggle("due")}>
               {due ? <CalendarDays aria-hidden="true" /> : <CalendarPlus aria-hidden="true" />}

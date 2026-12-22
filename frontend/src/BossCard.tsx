@@ -1,21 +1,21 @@
-// A boss: a task whose unticked checklist steps are its HP. Each tick is a hit, made in the Board's
-// checklist dialog (ChecklistDialog), which a click on the card or its button opens. The boss is
+// A boss: a task whose unticked checklist steps are its HP. A click on it opens its steps in place, with its
+// timer button and the rest; each tick is a hit. The boss is
 // defeated when its task is done. An overdue boss can be retaken, optionally with a fresh time limit.
-import { ListChecks } from "lucide-react";
+import { ChevronDown, Timer } from "lucide-react";
 import { useState } from "react";
 import type { Boss, GameArea, Task } from "./api";
 import { areaLabel, AskTwice } from "./QuestFields";
-import { Meter } from "./TaskChecklist";
+import { ChecklistEditor, Meter } from "./TaskChecklist";
 import { useGameCall } from "./useGameCall";
+import type { Enqueue } from "./useLocal";
 
-type Props = { boss: Boss; area: GameArea | undefined; task: Task | undefined; online: boolean; now: Date; onOpen: (taskId: string) => void };
+type Props = { boss: Boss; area: GameArea | undefined; task: Task | undefined; online: boolean; now: Date; open: boolean; enqueue: Enqueue; onToggle: () => void; onFocus: (taskId: string) => void };
 
-export function BossCard({ boss, area, task, online, now, onOpen }: Props) {
+export function BossCard({ boss, area, task, online, now, open, enqueue, onToggle, onFocus }: Props) {
   const [retakeTimeLimitHours, setRetakeTimeLimitHours] = useState("");
   const [timerEditHours, setTimerEditHours] = useState("");
   const [editingTimer, setEditingTimer] = useState(false);
   const server = useGameCall();
-  const open = () => task && onOpen(task.id);
   const timer = boss.status === "active" && boss.deadline_at ? timeLeft(boss.deadline_at, now) : null;
   const overdue = boss.status === "failed" || !!timer?.expired;
   const parsedRetakeLimit = retakeTimeLimitHours === "" ? null : Number(retakeTimeLimitHours);
@@ -40,12 +40,12 @@ export function BossCard({ boss, area, task, online, now, onOpen }: Props) {
   }
 
   return (
-    <li className={`boss-card ${task ? "can-open" : ""} ${task?.pending ? "pending" : ""}`.trim()}
-        onClick={(e) => !(e.target as HTMLElement).closest("button, a, input, .boss-retake, .boss-timer-edit") && open()}>
-      <div className="boss-head">
+    <li className={["boss-card", open && "open", task?.pending && "pending"].filter(Boolean).join(" ")}>
+      <button type="button" className="boss-head" aria-expanded={open} onClick={onToggle}>
         <span className="boss-title">{boss.title}</span>
         {area && <span className="area-tag" title={area.name}>{areaLabel(area)}</span>}
-      </div>
+        <ChevronDown size={18} aria-hidden="true" />
+      </button>
       <div className="boss-hp">
         <span className="hp-word" aria-hidden="true">HP</span>
         <Meter value={boss.hp} max={boss.max_hp} label={`HP ${boss.hp}/${boss.max_hp}`} className="hp" />
@@ -94,10 +94,11 @@ export function BossCard({ boss, area, task, online, now, onOpen }: Props) {
           </div>
         </div>
       )}
-      <div className="form-actions">
-        {task && (
-          <button type="button" className="action" aria-label={`steps of "${boss.title}"`} onClick={open}>
-            <ListChecks size={15} aria-hidden="true" /> Steps
+      {open && task && <ChecklistEditor task={task} title={boss.title} enqueue={enqueue} onClose={onToggle} bare />}
+      {open && <div className="form-actions">
+        {task && task.status !== "done" && (
+          <button type="button" className="action" aria-label={`focus on "${boss.title}"`} onClick={() => onFocus(task.id)}>
+            <Timer size={15} aria-hidden="true" /> Focus
           </button>
         )}
         {online && boss.status === "active" && !timer?.expired && boss.task_id && !boss.fell && (
@@ -111,7 +112,7 @@ export function BossCard({ boss, area, task, online, now, onOpen }: Props) {
               onYes={() => void server.call("DELETE", `/api/bosses/${boss.task_id}`)} />
           </>
         )}
-      </div>
+      </div>}
       {server.error && <p className="error" role="alert">{server.error}</p>}
     </li>
   );

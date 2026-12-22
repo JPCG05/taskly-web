@@ -1,26 +1,22 @@
-// The List screen: which list (with its settings and a new one), the "Due today" filter, how many
-// things are open, the add bar, and the tasks. On a phone the list's links and the sync status
-// move to the bottom.
+// The phone's List screen: which list, the "Due today" filter, how many things are open, the add bar, the tasks,
+// and at the bottom the list's settings, a new list and the sync status. The wide layout has WorkScreen.tsx.
 import { CalendarCheck, ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AddTask } from "./AddTask";
-import { ApiError, type TaskList } from "./api";
+import type { TaskList } from "./api";
 import { Empty } from "./Chrome";
 import { ClearDone } from "./ClearDone";
-import { sync } from "./device";
 import { dueToday, localDay } from "./due";
 import { ListSettings } from "./ListSettings";
-import { isLoggedOut } from "./messages";
 import { NewList } from "./NewList";
 import { headline } from "./stages";
 import type { QuestMarks } from "./questMarks";
 import { StatusLine } from "./StatusLine";
 import { TaskItem } from "./TaskItem";
+import { useChange } from "./useChange";
 import { useHeightVar } from "./useHeightVar";
 import type { Enqueue, Local } from "./useLocal";
-import { useWide } from "./useWide";
 
-export type Change = <T>(request: () => Promise<T>) => Promise<T | undefined>;
 type Panel = "none" | "new" | "settings";
 
 type Props = {
@@ -37,9 +33,8 @@ type Props = {
 };
 
 export function ListScreen({ lists, current, me, marks, local, enqueue, found, onChoose, onFocus, onSessionLost }: Props) {
-  const wide = useWide();
   const [panel, setPanel] = useState<Panel>("none");
-  const [error, setError] = useState<string | null>(null);
+  const { change, error } = useChange(onSessionLost);
   // "Due today": only the open tasks due today or overdue. Off for a task opened from search.
   const [dueOnly, setDueOnly] = useState(false);
   const online = local.sync.connection === "online";
@@ -60,22 +55,6 @@ export function ListScreen({ lists, current, me, marks, local, enqueue, found, o
     if (found) setDueOnly(false);
   }, [found]);
 
-  async function change<T>(request: () => Promise<T>): Promise<T | undefined> {
-    let result: T | undefined;
-    try {
-      result = await request();
-      setError(null);
-    } catch (e) {
-      if (isLoggedOut(e)) {
-        onSessionLost();
-        return undefined;
-      }
-      setError(e instanceof ApiError ? e.message : "That needs a connection.");
-    }
-    await sync.request();
-    return result;
-  }
-
   function choose(id: string) {
     onChoose(id);
     setPanel("none");
@@ -89,7 +68,6 @@ export function ListScreen({ lists, current, me, marks, local, enqueue, found, o
     </>
   );
 
-  // On a desktop under the list's links, on a phone above them (they're at the bottom there).
   const panels = (
     <>
       {online && panel === "new" && <NewList change={change} onCreated={choose} onCancel={() => setPanel("none")} />}
@@ -103,43 +81,35 @@ export function ListScreen({ lists, current, me, marks, local, enqueue, found, o
 
   return (
     <div className="screen list-screen">
-      {(current || wide) && (
+      {current && (
         <div className="toolbar" ref={toolbar}>
-          {current && (
-            <label className="select">
-              <select aria-label="list" value={current.id} onChange={(e) => choose(e.target.value)}>
-                {lists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
-              </select>
-              <ChevronDown size={wide ? 16 : 14} strokeWidth={2.5} aria-hidden="true" />
-            </label>
-          )}
-          {current && (due.length > 0 || dueOnly) && (
+          <label className="select">
+            <select aria-label="list" value={current.id} onChange={(e) => choose(e.target.value)}>
+              {lists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
+            </select>
+            <ChevronDown size={14} strokeWidth={2.5} aria-hidden="true" />
+          </label>
+          {(due.length > 0 || dueOnly) && (
             <button type="button" className="filter" aria-pressed={dueOnly} onClick={() => setDueOnly(!dueOnly)}>
-              <CalendarCheck size={wide ? 16 : 14} strokeWidth={2.5} aria-hidden="true" />
+              <CalendarCheck size={14} strokeWidth={2.5} aria-hidden="true" />
               Due today
               <span className="count">{due.length}</span>
             </button>
           )}
-          {wide && links}
         </div>
       )}
-      {wide && panels}
       <h1 className="headline">{current ? headline(dueOnly ? due : current.tasks) : "No lists yet."}</h1>
       {current ? (
         <Tasks key={current.id} list={current} shown={dueOnly ? due : current.tasks} dueOnly={dueOnly} now={now} marks={marks}
-          enqueue={enqueue} wide={wide} found={found} onFocus={onFocus} />
+          enqueue={enqueue} found={found} onFocus={onFocus} />
       ) : (
         <Empty>Make one with “New list”.</Empty>
       )}
-      {!wide && panels}
-      {wide ? (
+      {panels}
+      <div className="list-footer">
+        <div className="links">{links}</div>
         <StatusLine local={local} />
-      ) : (
-        <div className="list-footer">
-          <div className="links">{links}</div>
-          <StatusLine local={local} />
-        </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -148,14 +118,14 @@ export function ListScreen({ lists, current, me, marks, local, enqueue, found, o
 // a task added is due today unless another day is picked, so it doesn't vanish as it's added.
 type TasksProps = {
   list: TaskList; shown: TaskList["tasks"]; dueOnly: boolean; now: Date; marks: QuestMarks;
-  enqueue: Enqueue; wide: boolean; found: string | null; onFocus: (taskId: string) => void;
+  enqueue: Enqueue; found: string | null; onFocus: (taskId: string) => void;
 };
 
-function Tasks({ list, shown, dueOnly, now, marks, enqueue, wide, found, onFocus }: TasksProps) {
+function Tasks({ list, shown, dueOnly, now, marks, enqueue, found, onFocus }: TasksProps) {
   return (
     <>
       <AddTask listId={list.id} label="new task" placeholder={dueOnly ? "What needs doing today?" : "What needs doing?"}
-        defaultDay={dueOnly ? localDay(now) : null} now={now} wide={wide} enqueue={enqueue} />
+        defaultDay={dueOnly ? localDay(now) : null} now={now} wide={false} enqueue={enqueue} />
       {shown.length > 0 ? (
         <>
           <ul className="tasks">

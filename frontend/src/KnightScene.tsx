@@ -1,4 +1,4 @@
-// The hero (the knight, or the class chosen) at the fire, at the top of the Quest tab. The three.js world
+// The hero (the knight, or the class chosen) at the fire, in the Quest. The three.js world
 // (knightWorld.ts) and the class's scene (scenes.ts) are loaded lazily here, so the page's own chunk stays small
 // and three is its own chunk, precached by the service worker. The scene follows the level, the fire the streak
 // (gameRules), and celebrations.ts says what is celebrated: the finished day, a fallen boss or a tracker's week,
@@ -11,6 +11,8 @@
 //   knight, a still of level 1 for the others.
 // - A celebration waits until at least half the scene is in view and no dialog is over it, and is written to
 //   localStorage taskly.questSeen once it has played; cut short, it plays again from its start.
+// - calm (the folded Quest bar's, always at the top of the page): a still frame too, but for celebrations; the
+//   class's picture shows until the scene is there.
 // - joined: the class just chosen. It plays first, in view or not and without counting as seen, and ends with
 //   onJoined(); until the game's copy has that class (the sync can fail) it waits, and holds up nothing.
 import { Swords } from "lucide-react";
@@ -48,9 +50,9 @@ function useReducedMotion(): boolean {
 }
 
 // cls: the game's class (heroClass), also its key; covered: a dialog is open over the page.
-type Props = { game: Game; cls: HeroClass; covered: boolean; joined?: HeroClass; onJoined?: () => void };
+type Props = { game: Game; cls: HeroClass; covered: boolean; calm?: boolean; joined?: HeroClass; onJoined?: () => void };
 
-export function KnightScene({ game, cls, covered, joined, onJoined }: Props) {
+export function KnightScene({ game, cls, covered, calm = false, joined, onJoined }: Props) {
   const [seen, setSeen] = useState(readSeen);
   const celebration = joined === cls ? joinedCelebration(cls) : celebrationFor(game, seen);
   const { level } = game.hero;
@@ -72,7 +74,7 @@ export function KnightScene({ game, cls, covered, joined, onJoined }: Props) {
   const streak = Math.max(game.streak.streak, game.day.cleared ? 1 : 0);
   const state: WorldState = {
     level, fire: fireSize(level, streak, game.streak.best, bossFellToday(game)),
-    act: playing ? (playing.kind === "boss" ? "boss" : "day") : null, event: playing?.event, still: reduced || !pageVisible || !onScreen,
+    act: playing ? (playing.kind === "boss" ? "boss" : "day") : null, event: playing?.event, still: reduced || !pageVisible || !onScreen || (calm && !playing),
   };
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -89,6 +91,8 @@ export function KnightScene({ game, cls, covered, joined, onJoined }: Props) {
     canvas.addEventListener("webglcontextlost", lost);
     (async () => {
       try {
+        if (calm) await new Promise<void>((go) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => go(), { timeout: 3000 }) : window.setTimeout(go, 300))); // the tasks first
+        if (cancelled) return;
         const [{ createWorld }, build] = await Promise.all([import("./knightWorld"), loadScene(cls)]);
         if (cancelled) return;
         worldRef.current = createWorld(canvas, stateRef.current, build);
@@ -173,7 +177,8 @@ export function KnightScene({ game, cls, covered, joined, onJoined }: Props) {
 
   const label = `The ${cls} ${HERO[cls].place}. ${camp}`;
   return (
-    <figure className={`knight${playing ? " celebrating" : ""}`} ref={frameRef} data-slot="knight" data-class={cls}>
+    <figure className={`knight${playing ? " celebrating" : ""}`} ref={frameRef} data-slot="knight" data-class={cls}
+            style={calm && !ready ? { backgroundImage: `url(${HERO[cls].still})` } : undefined}>
       {!failed ? <canvas ref={canvasRef} className="knight-canvas" role="img" aria-label={label} />
         : cls === "knight" ? <CampDrawing level={level} label={label} />
         : <img className="knight-canvas" src={HERO[cls].still} alt={label} />}

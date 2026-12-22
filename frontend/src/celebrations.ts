@@ -1,4 +1,4 @@
-// What the knight celebrates on the Quest tab, pure (KnightScene plays it): the day, once its last quest is
+// What the knight celebrates in the Quest, pure (KnightScene plays it): the day, once its last quest is
 // done, a boss that fell, and a tracker's week once the server says it's met. Each once per event:
 // "day:<date>", "boss:<id>" and "tracker:<id>:<ISO week>", kept as seen on the device. And a class just chosen
 // ("joined:<class>"), which the page asks for and nobody keeps.

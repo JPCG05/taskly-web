@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, type ListInfo } from "./api";
-import type { Change } from "./ListScreen";
+import type { Change } from "./useChange";
 
 export function NewList({ change, onCreated, onCancel }: { change: Change; onCreated: (id: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");

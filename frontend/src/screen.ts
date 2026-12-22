@@ -1,30 +1,47 @@
-// Which screen the tabs show: Today (every list), List, Board or Focus (the chosen list), or Quest
-// (the game, which needs no list). Kept on this device, like the chosen list; a new one starts on List.
-export type Screen = "today" | "list" | "board" | "focus" | "quest";
+// Which screen shows: Today (every list), List or Board (the chosen list), or Quest (the game, which needs no
+// list). A phone has them as tabs, with the Quest in the middle and Focus at the end, which opens a window
+// (FocusWindow.tsx) and so isn't a screen. From 700px (useWide.ts) Today and the lists are the tabs, List and
+// Board are two views of each, and the Quest is the bar above them, folded or open. All kept on this device; a
+// new one starts on List, or wide on Today.
+export type Screen = "today" | "list" | "board" | "quest";
+export type View = "list" | "board";
 
 const KEY = "taskly.screen";
+const VIEW = "taskly.view";
+const CAMP = "taskly.camp";
 export const SCREENS: { screen: Screen; label: string }[] = [
   { screen: "today", label: "Today" },
   { screen: "list", label: "List" },
-  { screen: "board", label: "Board" },
-  { screen: "focus", label: "Focus" },
   { screen: "quest", label: "Quest" },
+  { screen: "board", label: "Board" },
 ];
 
-export function savedScreen(): Screen {
+// localStorage can throw (private windows, blocked storage): then nothing is remembered.
+function read(key: string): string | null {
   try {
-    const saved = localStorage.getItem(KEY);
-    if (SCREENS.some((s) => s.screen === saved)) return saved as Screen;
+    return localStorage.getItem(key);
   } catch {
-    // storage blocked
+    return null;
   }
-  return "list";
 }
 
-export function saveScreen(screen: Screen): void {
+function write(key: string, value: string): void {
   try {
-    localStorage.setItem(KEY, screen);
+    localStorage.setItem(key, value);
   } catch {
     // not remembered; harmless
   }
 }
+
+export function savedScreen(wide = false): Screen {
+  const saved = read(KEY);
+  return SCREENS.find((s) => s.screen === saved)?.screen ?? (wide ? "today" : "list"); // "focus" was a screen once
+}
+
+export const saveScreen = (screen: Screen): void => write(KEY, screen);
+
+// The wide layout's: how Today and the lists show, and whether the Quest is open.
+export const savedView = (): View => (read(VIEW) === "list" ? "list" : "board");
+export const saveView = (view: View): void => write(VIEW, view);
+export const savedCamp = (): boolean => read(CAMP) === "open";
+export const saveCamp = (open: boolean): void => write(CAMP, open ? "open" : "folded");

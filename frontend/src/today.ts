@@ -36,8 +36,7 @@ export function todayView(lists: TaskList[], now: Date, questIds: string[] = [])
     overdue: sorted(found.overdue),
     today: sorted(found.today),
     progress: sorted(found.progress),
-    // The latest first. As times, not text: the server's have no milliseconds, the device's do.
-    done: found.done.sort((a, b) => Date.parse(b.task.updated_at) - Date.parse(a.task.updated_at)),
+    done: latestFirst(found.done),
   };
 }
 
@@ -45,4 +44,13 @@ export function todayView(lists: TaskList[], now: Date, questIds: string[] = [])
 function sorted(entries: Entry[]): Entry[] {
   const byId = new Map(entries.map((entry) => [entry.task.id, entry]));
   return sortTasks(entries.map((entry) => entry.task)).map((task) => byId.get(task.id)!);
+}
+
+export function openEntries({ quests, starred, overdue, today, progress }: Today): Entry[] {
+  return [...quests, ...starred, ...overdue, ...today, ...progress];
+}
+
+// The finished ones, the latest first. As times, not text: the server's have no milliseconds, the device's do.
+export function latestFirst(entries: Entry[]): Entry[] {
+  return [...entries].sort((a, b) => Date.parse(b.task.updated_at) - Date.parse(a.task.updated_at));
 }

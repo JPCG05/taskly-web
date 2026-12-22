@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { api, type ListInfo, type TaskList } from "./api";
 import { X } from "lucide-react";
-import type { Change } from "./ListScreen";
+import type { Change } from "./useChange";
 
 type Props = { list: TaskList; me: string; change: Change; onClose: () => void };
 

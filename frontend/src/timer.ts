@@ -1,4 +1,4 @@
-// The Focus screen's pomodoro timer: focus sessions and short and long breaks. Pure functions of
+// The Focus window's pomodoro timer: focus sessions and short and long breaks. Pure functions of
 // the time (Date.now() in ms) so it's easy to test. While it runs it keeps the moment it ends, not
 // a count of ticks, so a phone that sleeps or a background tab still shows the right time.
 // It stays on this device (localStorage, see useTimer.ts); the server knows nothing of it, nor of
@@ -46,6 +46,13 @@ export function setMode(timer: Timer, mode: Mode): Timer {
 // Focus on a task (or none); the timer itself carries on.
 export function pick(timer: Timer, taskId: string | null): Timer {
   return { ...timer, taskId };
+}
+
+// A task's timer button: focus on it, and start. A timer already running (a break too) carries on with it.
+export function focusOn(timer: Timer, taskId: string, now: number): Timer {
+  const picked = pick(timer, taskId);
+  if (picked.running) return picked;
+  return toggle(picked.mode === "focus" ? picked : setMode(picked, "focus"), now);
 }
 
 // At 0:00 the timer stops. A focus session counts (up to four) and for the picked task; a

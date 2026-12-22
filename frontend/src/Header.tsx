@@ -1,14 +1,13 @@
-// The top of every signed-in screen: the wordmark, the screen tabs (on a phone they're the bar at
-// the bottom, see TabBar), search (opens SearchScreen), who is logged in, the light/dark button and a menu (the burger button)
-// with "Sync" (send waiting changes and download the latest now; the result shows in the status
+// The top of every signed-in screen: the wordmark, in the wide layout the lists (ListTabs.tsx; in a row of their own
+// under 1100px) and the timer (a phone has its tabs in the bar at the bottom, see TabBar), search (opens
+// SearchScreen), who is logged in and a menu (the burger button; wide, the avatar) with the light/dark choice, "Sync" (send waiting changes and download the latest now; the result shows in the status
 // line), "Download" (install as an app), "Change class" (the Quest's; ListsPage opens its screen),
 // "Reminders" (notifications on this device, Reminders.tsx), "Google Calendar" (CalendarSettings.tsx, a window), "Change password" and "Log out" (the logout itself lives in App, so it survives the switch to the
-// login screen when the session has expired). On a phone the light/dark choice moves into the menu,
-// so the header stays on one line.
-import { Menu, Moon, Search, Sun } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+// login screen when the session has expired).
+import { Menu, Search, Swords } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChangePassword } from "./ChangePassword";
-import { Avatar, Wordmark } from "./Chrome";
+import { Avatar, PauseIcon, PlayIcon, Wordmark } from "./Chrome";
 import { sync } from "./device";
 import { promptInstall, useInstall } from "./install";
 import { Reminders } from "./Reminders";
@@ -16,23 +15,30 @@ import { CalendarSettings } from "./CalendarSettings";
 import { takeReturn } from "./googleCalendar";
 import { SCREENS, type Screen } from "./screen";
 import { currentTheme, setTheme, systemDark, type Theme } from "./theme";
+import { clock, remainingAt, runLabel, type Timer } from "./timer";
+import { useDismiss } from "./useDismiss";
 import { useHeightVar } from "./useHeightVar";
-import { useWide } from "./useWide";
+import { useNow } from "./useTimer";
+import { useMedia, useWide } from "./useWide";
 
 type Props = {
   username: string;
-  screen: Screen;
+  lists: ReactNode; // the wide layout's tabs
+  timer: Timer;
+  focusTitle: string | undefined; // the task being focused on
   searching: boolean;
   online: boolean;
-  onScreen: (screen: Screen) => void;
+  onPlay: () => void;
+  onFocus: () => void;
   onSearch: () => void;
   onChangeClass?: () => void; // left out when the game isn't here yet, or is from before classes
   onLogout: () => void;
   focusMenu: boolean; // as it appears: back from the class test or from changing class, which is in the menu
 };
 
-export function Header({ username, screen, searching, online, onScreen, onSearch, onChangeClass, onLogout, focusMenu }: Props) {
+export function Header({ username, lists, timer, focusTitle, searching, online, onPlay, onFocus, onSearch, onChangeClass, onLogout, focusMenu }: Props) {
   const wide = useWide();
+  const oneRow = useMedia("(min-width: 1100px)");
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
   const [reminding, setReminding] = useState(false);
@@ -53,24 +59,7 @@ export function Header({ username, screen, searching, online, onScreen, onSearch
     if (focusMenu) toggleButton.current?.focus({ preventScroll: true });
   }, []);
 
-  // A tap outside the menu or Escape closes it.
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (!menu.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      toggleButton.current?.focus();
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
+  useDismiss(open, () => setOpen(false), menu, toggleButton);
 
   // Every item closes the menu first.
   const pick = (action: () => void) => () => {
@@ -95,8 +84,9 @@ export function Header({ username, screen, searching, online, onScreen, onSearch
     <>
       <header className="top" ref={pinned}>
         <Wordmark />
-        {wide && <ScreenTabs screen={screen} onScreen={onScreen} />}
+        {oneRow && lists}
         <div className="who">
+          {wide && <MiniTimer timer={timer} title={focusTitle} onPlay={onPlay} onOpen={onFocus} />}
           <button
             type="button"
             className={wide ? "round outline" : "round"}
@@ -107,32 +97,26 @@ export function Header({ username, screen, searching, online, onScreen, onSearch
           >
             <Search size={wide ? 18 : 20} aria-hidden="true" />
           </button>
-          <Avatar name={username} />
-          {wide && <span className="who-name">{username}</span>}
-          {wide && (
-            <button type="button" className="round outline" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
-              {theme === "dark" ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
-            </button>
-          )}
+          {!wide && <Avatar name={username} />}
           <div className="menu" ref={menu}>
             <button
               type="button"
-              className={wide ? "round outline" : "round"}
+              className="round"
               ref={toggleButton}
               aria-label="Menu"
               aria-expanded={open}
               aria-controls="account-menu"
               onClick={() => setOpen(!open)}
             >
-              <Menu size={wide ? 18 : 20} aria-hidden="true" />
+              {wide ? <Avatar name={username} /> : <Menu size={20} aria-hidden="true" />}
             </button>
             {open && (
               <div className="menu-items" id="account-menu">
-                {!wide && <span className="menu-who">{username}</span>}
+                <span className="menu-who">{username}</span>
                 <button type="button" onClick={pick(() => void syncNow())} disabled={syncing}>
                   {syncing ? "Syncing…" : "Sync"}
                 </button>
-                {!wide && <button type="button" onClick={pick(toggleTheme)}>{themeLabel}</button>}
+                <button type="button" onClick={pick(toggleTheme)}>{themeLabel}</button>
                 {install !== "installed" && <button type="button" onClick={pick(download)}>Download</button>}
                 {onChangeClass && (
                   <button type="button" onClick={pick(onChangeClass)} disabled={!online} title={online ? undefined : "Needs a connection"}>Change class</button>
@@ -146,6 +130,7 @@ export function Header({ username, screen, searching, online, onScreen, onSearch
           </div>
         </div>
       </header>
+      {wide && !oneRow && lists && <div className="lists-row">{lists}</div>}
       {steps && install !== "installed" && <InstallSteps onClose={() => setSteps(false)} />}
       {reminding && <Reminders onDone={() => setReminding(false)} />}
       {calendar && <CalendarSettings back={calendar.back} onDone={() => setCalendar(null)} />}
@@ -154,29 +139,39 @@ export function Header({ username, screen, searching, online, onScreen, onSearch
   );
 }
 
-// The pill group in the desktop header; the Focus screen's modes look the same.
-export function ScreenTabs({ screen, onScreen }: { screen: Screen; onScreen: (screen: Screen) => void }) {
+// The timer in the wide header: play or pause, the clock and the task. Playing opens the Focus window, as does the clock.
+function MiniTimer({ timer, title, onPlay, onOpen }: { timer: Timer; title: string | undefined; onPlay: () => void; onOpen: () => void }) {
+  const now = useNow(timer.running);
   return (
-    <nav className="pills" aria-label="Screens">
-      {SCREENS.map((s) => (
-        <button key={s.screen} type="button" className="pill" aria-current={s.screen === screen ? "page" : undefined} onClick={() => onScreen(s.screen)}>
-          {s.label}
-        </button>
-      ))}
-    </nav>
+    <div className="mini-timer">
+      <button type="button" className="mini-play" aria-label={`${runLabel(timer, now)} the timer`} onClick={onPlay}>
+        {timer.running ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
+      </button>
+      <button type="button" className="mini-clock" aria-label="open the Focus window" onClick={onOpen}>
+        <b>{clock(remainingAt(timer, now))}</b>
+        <span>{timer.mode === "focus" ? title ?? "Focus" : "On a break"}</span>
+      </button>
+    </div>
   );
 }
 
-// The phone's tab bar, at the bottom of the screen.
-export function TabBar({ screen, onScreen }: { screen: Screen; onScreen: (screen: Screen) => void }) {
+// The phone's tab bar, at the bottom of the screen: the Quest raised in the middle, and Focus, which opens its
+// window; while the timer runs, its clock is the tab's name.
+export function TabBar({ screen, timer, onScreen, onFocus }: { screen: Screen; timer: Timer; onScreen: (screen: Screen) => void; onFocus: () => void }) {
+  const now = useNow(timer.running);
   return (
     <div className="tabbar">
       <nav aria-label="Screens">
         {SCREENS.map((s) => (
-          <button key={s.screen} type="button" aria-current={s.screen === screen ? "page" : undefined} onClick={() => onScreen(s.screen)}>
+          <button key={s.screen} type="button" className={s.screen === "quest" ? "tab-quest" : undefined} aria-current={s.screen === screen ? "page" : undefined}
+                  onClick={() => onScreen(s.screen)}>
+            {s.screen === "quest" && <Swords size={22} aria-hidden="true" />}
             {s.label}
           </button>
         ))}
+        <button type="button" className={timer.running ? "tab-clock" : undefined} aria-haspopup="dialog" aria-label={timer.running ? "Focus, the timer is running" : undefined} onClick={onFocus}>
+          {timer.running ? clock(remainingAt(timer, now)) : "Focus"}
+        </button>
       </nav>
     </div>
   );

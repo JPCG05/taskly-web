@@ -41,3 +41,12 @@ test("nothing shows on a finished plain task, or when the day can't change", () 
   expect(draw(task({ status: "done" }), marks())).toBe("");
   expect(draw(task(), marks({ day: null }))).toBe("");
 });
+
+test("the wide board's cards have the mark and the button that adds apart", () => {
+  const part = (m: QuestMarks, only: "mark" | "add") => renderToStaticMarkup(<QuestChip task={task()} name="Taxes" marks={m} enqueue={async () => {}} only={only} />);
+  expect(part(marks(), "mark")).toBe("");
+  expect(part(marks(), "add")).toContain("<button");
+  const quest = marks({ quests: new Map([["t1", "open"]]) });
+  expect(part(quest, "mark")).toContain("Quest");
+  expect(part(quest, "add")).toBe("");
+});
