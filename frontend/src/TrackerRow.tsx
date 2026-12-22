@@ -3,34 +3,20 @@
 // it back for 5 seconds. An "at most" tracker (minutes on Reels, say) is reported when the day closes
 // (CloseDay.tsx), so from debrief_at until then it shows that instead. The pencil opens TrackerForm.tsx.
 import { Check, Pencil, Plus, Undo2 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type { GameArea, Tracker } from "./api";
-import { trackerLog } from "./gameView";
 import { wholeNumber } from "./questEdit";
 import { afterDebrief, howMuch, trackerGoal, trackerSoFar } from "./questText";
 import { TrackerForm } from "./TrackerForm";
 import type { Enqueue } from "./useLocal";
-
-const UNDO_MS = 5000;
+import { useTrackerLog } from "./useTrackerLog";
 
 type Props = { tracker: Tracker; areas: GameArea[]; debriefAt: string; dayClosed: boolean; now: Date; online: boolean; enqueue: Enqueue };
 
 export function TrackerRow({ tracker, areas, debriefAt, dayClosed, now, online, enqueue }: Props) {
-  const [last, setLast] = useState<{ at: number; amount: number } | null>(null); // the last log, while Undo shows
+  const { last, add, undo } = useTrackerLog(tracker, enqueue);
   const [typed, setTyped] = useState("");
   const [editing, setEditing] = useState(false);
-
-  useEffect(() => {
-    if (!last) return;
-    const timer = window.setTimeout(() => setLast(null), UNDO_MS);
-    return () => window.clearTimeout(timer);
-  }, [last]);
-
-  function add(amount: number) {
-    const at = new Date();
-    void enqueue(trackerLog(tracker.id, amount, at));
-    setLast({ at: at.getTime(), amount });
-  }
 
   function addTyped(event: FormEvent) {
     event.preventDefault();
@@ -38,12 +24,6 @@ export function TrackerRow({ tracker, areas, debriefAt, dayClosed, now, online, 
     if (!amount) return;
     add(amount);
     setTyped("");
-  }
-
-  function undo() {
-    if (!last) return;
-    setLast(null);
-    void enqueue(trackerLog(tracker.id, -last.amount, new Date(last.at))); // on the log's day, even just past midnight
   }
 
   if (editing) {

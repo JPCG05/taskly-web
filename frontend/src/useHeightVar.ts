@@ -5,9 +5,10 @@
 // screen, and removes it when the element goes, so a screen without that layer counts it as 0.
 import { useCallback } from "react";
 
-export function useHeightVar(name: string): (element: HTMLElement | null) => (() => void) | undefined {
+// null: not pinned on its own here, so nothing is kept.
+export function useHeightVar(name: string | null): (element: HTMLElement | null) => (() => void) | undefined {
   return useCallback((element: HTMLElement | null) => {
-    if (!element) return undefined;
+    if (!element || !name) return undefined;
     const root = document.documentElement.style;
     const measure = () => root.setProperty(name, `${element.getBoundingClientRect().height}px`);
     measure();

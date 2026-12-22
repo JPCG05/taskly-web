@@ -1,27 +1,28 @@
 // The Quest screen's day: today's quests (each a task: ticking one finishes the task, as everywhere,
 // through stages.statusChange), then the bonus ones, the day's verdict in words (never a count of what's
-// left) and, once closed, its summary. The × takes an undecided quest off the day; its task stays. Below them
+// left) and, once closed, its summary. The timer button focuses on a quest; the × takes an undecided quest off the day; its task stays. Below them
 // the quests that lapsed earlier this week and still wait. "Add quest" opens AddQuest.tsx, an open quest's
 // area is picked on its row (until the day clears, which pays the areas), and "Close the day" opens
 // CloseDay.tsx.
-import { Check, MoonStar, Plus, X } from "lucide-react";
+import { Check, MoonStar, Plus, Timer, X } from "lucide-react";
 import { useState } from "react";
 import { AddQuest } from "./AddQuest";
 import type { DayQuest, Game, Task, TaskList, WaitingQuest } from "./api";
 import { Empty } from "./Chrome";
 import { CloseDay } from "./CloseDay";
 import { localDay } from "./due";
+import { Fold } from "./Fold";
 import { areaLabel, areaOptions, Select } from "./QuestFields";
-import { questChange } from "./questMarks";
+import { questChange, questTick } from "./questMarks";
 import { afterDebrief, dayVerdictText } from "./questText";
 import { stage, statusChange } from "./stages";
 import type { Enqueue } from "./useLocal";
 
-type Props = { game: Game; tasks: Map<string, Task>; lists: TaskList[]; enqueue: Enqueue; now: Date; online: boolean };
+type Props = { game: Game; tasks: Map<string, Task>; lists: TaskList[]; enqueue: Enqueue; now: Date; online: boolean; onFocus: (taskId: string) => void };
 
 const OUTCOMES: Record<string, string> = { carried: "Carried", rescheduled: "Rescheduled", dropped: "Dropped", lapsed: "Lapsed" };
 
-export function DayPanel({ game, tasks, lists, enqueue, now, online }: Props) {
+export function DayPanel({ game, tasks, lists, enqueue, now, online, onFocus }: Props) {
   const [panel, setPanel] = useState<"add" | "close" | null>(null);
   const { day } = game;
   // Past midnight, before the first sync, the copy is still yesterday's: it only shows.
@@ -35,9 +36,7 @@ export function DayPanel({ game, tasks, lists, enqueue, now, online }: Props) {
 
   function row(quest: DayQuest | WaitingQuest, outcome: DayQuest["outcome"], kind?: "bonus") {
     const task = quest.task_id ? tasks.get(quest.task_id) : undefined;
-    const done = outcome === "done" || task?.status === "done";
-    // A quest decided another way (carried, dropped…) or whose task is gone can't be ticked from here.
-    const tickable = !!task && !done && (outcome === null || outcome === "lapsed");
+    const { done, tickable } = questTick(outcome, task);
     const area = areaOf(quest.area_id);
     const pickArea = editable && !day.cleared && game.areas.length > 0 && !!task && (outcome === null || outcome === "done");
     return (
@@ -60,6 +59,11 @@ export function DayPanel({ game, tasks, lists, enqueue, now, online }: Props) {
           {!task && <span className="chip">Task gone</span>}
           {task && listName(task.list_id) && <span className="list-tag">{listName(task.list_id)}</span>}
         </span>
+        {task && !done && outcome === null && (
+          <button type="button" className="focus-on" aria-label={`focus on "${quest.title}"`} title="Focus on this" onClick={() => onFocus(task.id)}>
+            <Timer aria-hidden="true" />
+          </button>
+        )}
         {task && !done && outcome === null && !day.closed && (
           <button type="button" className="delete" aria-label={`take "${quest.title}" off today's quests`} title="Take off today's quests"
                   onClick={() => void enqueue(questChange(day.day, task.id, false))}>
@@ -101,10 +105,9 @@ export function DayPanel({ game, tasks, lists, enqueue, now, online }: Props) {
         </div>
       )}
       {waiting.length > 0 && (
-        <div className="waiting">
-          <h3 className="quest-subhead">Still waiting</h3>
+        <Fold label="Still waiting" note={`${waiting.length}`}>
           <ul className="quest-rows">{waiting.map((q) => row(q, "lapsed"))}</ul>
-        </div>
+        </Fold>
       )}
     </section>
   );

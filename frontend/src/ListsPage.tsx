@@ -1,5 +1,7 @@
-// Everything after logging in: the header, the Today, List, Board, Focus and Quest screens (the tabs),
-// search (over the screen while open), and on a phone the tab bar. The lists come from the device's
+// Everything after logging in. On a phone: the header, the Today, List, Quest and Board screens and the tab bar. Wide
+// (useWide.ts): the header with the lists as tabs, the Quest bar, which opens into the camp, and under it the tasks of
+// Today or of a list (WorkScreen.tsx). On both, search takes the screen's place while it's open and the Focus
+// window opens over the page. The lists come from the device's
 // copy (works offline); task changes queue up and sync, list and member changes go straight to the
 // server and need a connection. The Quest draws the device's copy of the game with the queue on top.
 // The class test (ClassFlowScreen) takes the place of all of it: it opens by itself, once, as the page opens for
@@ -10,23 +12,29 @@ import { BoardScreen } from "./BoardScreen";
 import { Empty } from "./Chrome";
 import { asksForClass } from "./classFlow";
 import { ClassFlow } from "./ClassFlowScreen";
-import { FocusScreen } from "./FocusScreen";
+import { focusEntry } from "./focusPick";
+import { FocusWindow } from "./FocusWindow";
 import type { HeroClass } from "./gameRules";
 import { applyGameQueue } from "./gameView";
 import { Header, TabBar } from "./Header";
 import { ListScreen } from "./ListScreen";
+import { ListTabs } from "./ListTabs";
+import { NewList } from "./NewList";
 import { pickList, savedList, saveList } from "./pickList";
+import { QuestBar } from "./QuestBar";
 import { questMarks } from "./questMarks";
 import { QuestScreen } from "./QuestScreen";
-import { savedScreen, saveScreen, type Screen } from "./screen";
+import { savedCamp, savedScreen, savedView, saveCamp, saveScreen, saveView, type Screen, type View } from "./screen";
 import { SearchScreen } from "./SearchScreen";
 import { StatusLine } from "./StatusLine";
 import { TodayScreen } from "./TodayScreen";
 import { useLocal } from "./useLocal";
-import { keepCounts, pick } from "./timer";
+import { useChange } from "./useChange";
+import { focusOn, keepCounts, pick, toggle } from "./timer";
 import { useTimer } from "./useTimer";
 import { within } from "./useGameCall";
 import { useWide } from "./useWide";
+import { WorkScreen } from "./WorkScreen";
 import { applyQueue } from "./view";
 import { renew as renewPush } from "./push";
 
@@ -36,8 +44,14 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   const wide = useWide();
   const { local, enqueue, reload } = useLocal();
   const [selected, setSelected] = useState<string | null>(savedList);
-  const [screen, setScreen] = useState<Screen>(savedScreen);
+  const [screen, setScreen] = useState<Screen>(() => savedScreen(wide));
+  const [view, setView] = useState<View>(savedView); // wide: how Today and the lists show
+  const [camp, setCamp] = useState<{ open: boolean; boss?: string }>(() => ({ open: savedCamp() })); // wide: the Quest, and the boss it opened at
+  const [making, setMaking] = useState(false); // wide: the new list's form
+  const { change, error } = useChange(onSessionLost);
   const [timer, act] = useTimer();
+  const [focusing, setFocusing] = useState(false); // the Focus window
+  const [dialog, setDialog] = useState(false); // a card's, on the board
   const [searching, setSearching] = useState(false);
   const [found, setFound] = useState<string | null>(null); // a task opened from search, highlighted for a moment
   const [openedAt] = useState(() => Date.now());
@@ -73,7 +87,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
 
   // A tab shows from the device's copy until the game arrives; the test then opens instead of drawing it once more.
   useLayoutEffect(() => {
-    const held = { asked: asked.current, typed: typed.current, open: searching || choosing !== null };
+    const held = { asked: asked.current, typed: typed.current, open: searching || focusing || choosing !== null };
     if (!local || !asksForClass(local.game, local.sync.connection, openedAt, held)) return;
     asked.current = true;
     setLeftAt(window.scrollY);
@@ -106,12 +120,25 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     saveList(id);
   }
 
-  // From Today the task can be in any list: that list becomes the chosen one, as the Focus screen
-  // shows the chosen list's tasks (and the List tab then shows it too).
-  function focusOn(taskId: string, listId?: string) {
-    if (listId) choose(listId);
-    act((t) => pick(t, taskId));
-    show("focus");
+  // A task's timer button: it starts, and the window opens.
+  function focus(taskId: string) {
+    act((t, now) => focusOn(t, taskId, now));
+    setFocusing(true);
+  }
+
+  function changeView(next: View) {
+    setView(next);
+    saveView(next);
+  }
+
+  function openCamp(open: boolean, boss?: string) {
+    setCamp({ open, boss });
+    saveCamp(open);
+  }
+
+  function chooseList(id: string) {
+    choose(id);
+    show(screen === "board" ? "board" : "list");
   }
 
   function openFound(listId: string, taskId: string) {
@@ -132,6 +159,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
       await within(reload(), AbortSignal.timeout(2000)).catch(() => {});
       setLeftAt(null);
       setJoined(cls);
+      openCamp(true);
       show("quest"); // from its top, where the new character celebrates
     }
     setChoosing(null);
@@ -139,6 +167,10 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
 
   let content: ReactNode = null;
   let game: Game | undefined;
+  let tabs: ReactNode = null;
+  let focusTitle: string | undefined;
+  let focusWindow: ReactNode = null;
+  let play = () => setFocusing(true);
   if (local && !local.stored) {
     // The first download hasn't arrived yet: the status line says why.
     content = (
@@ -147,42 +179,83 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
       </div>
     );
   } else if (local?.stored) {
-    const view = applyQueue(local.stored.data, local.queue);
-    game = local.game && applyGameQueue(local.game.data, local.queue, view);
+    const data = applyQueue(local.stored.data, local.queue);
+    const { lists } = data;
+    game = local.game && applyGameQueue(local.game.data, local.queue, data);
     const marks = questMarks(game, new Date()); // today's quests and the bosses, marked on every screen
-    const current = view.lists.find((list) => list.id === pickList(view.lists, selected));
+    const current = lists.find((list) => list.id === pickList(lists, selected));
+    const entry = focusEntry(lists, timer.taskId, current?.id ?? null);
+    focusTitle = entry?.task.title;
+    play = () => {
+      if (!timer.running) setFocusing(true);
+      act((t, now) => toggle(t.running ? t : pick(t, entry?.task.id ?? null), now));
+    };
+    focusWindow = focusing && (
+      <FocusWindow lists={lists} chosen={current?.id ?? null} game={game} marks={marks} timer={timer} act={act} enqueue={enqueue} onClose={() => setFocusing(false)} />
+    );
+    const covered = focusing || dialog;
+    const quest = {
+      game, lists, local, enqueue, covered, joined, onJoined: () => setJoined(undefined), onFocus: focus,
+    };
+    // The phone's Quest tab has no list: wide, it's Today with the camp over it.
+    const list = screen === "list" || screen === "board" ? current : undefined;
+
+    if (wide) {
+      tabs = (
+        <ListTabs lists={lists} chosen={searching ? "" : list?.id ?? null} online={local.sync.connection === "online"}
+          onToday={() => show("today")} onList={chooseList} onNew={() => {
+            setMaking(true);
+            window.scrollTo(0, 0);
+          }} />
+      );
+    }
     if (searching) {
-      content = <SearchScreen lists={view.lists} onOpen={openFound} onClose={() => setSearching(false)} />;
+      content = <SearchScreen lists={lists} onOpen={openFound} onClose={() => setSearching(false)} />;
+    } else if (wide) {
+      content = (
+        <>
+          {making && <NewList change={change} onCreated={(id) => {
+            setMaking(false);
+            chooseList(id);
+          }} onCancel={() => setMaking(false)} />}
+          {error && <p className="error" role="alert">{error}</p>}
+          <section className="hud" aria-label="Quest">
+            {camp.open && game
+              ? <QuestScreen {...quest} boss={camp.boss} onFold={() => openCamp(false)} />
+              : <QuestBar game={game} lists={lists} covered={covered} enqueue={enqueue} onOpen={(boss) => openCamp(true, boss)} />}
+          </section>
+          <WorkScreen key={list?.id ?? "today"} lists={lists} list={list} view={view} me={data.me} marks={marks} local={local} enqueue={enqueue}
+            found={found} onView={changeView} onFocus={focus} onDialog={setDialog} onSessionLost={onSessionLost} />
+        </>
+      );
     } else if (screen === "today") {
-      content = <TodayScreen lists={view.lists} marks={marks} local={local} enqueue={enqueue} onFocus={focusOn} />;
+      content = <TodayScreen lists={lists} marks={marks} local={local} enqueue={enqueue} onFocus={focus} />;
     } else if (screen === "list") {
       content = (
         <ListScreen
-          lists={view.lists}
+          lists={lists}
           current={current}
-          me={view.me}
+          me={data.me}
           marks={marks}
           local={local}
           enqueue={enqueue}
           found={found}
           onChoose={choose}
-          onFocus={focusOn}
+          onFocus={focus}
           onSessionLost={onSessionLost}
         />
       );
     } else if (screen === "quest") {
       // The game needs no list, so this comes before the "No lists yet" guard.
-      content = <QuestScreen game={game} lists={view.lists} local={local} enqueue={enqueue} joined={joined} onJoined={() => setJoined(undefined)} />;
+      content = <QuestScreen {...quest} />;
     } else if (!current) {
       content = (
         <div className="screen list-screen">
           <Empty>No lists yet. Make one on the List screen.</Empty>
         </div>
       );
-    } else if (screen === "board") {
-      content = <BoardScreen key={current.id} list={current} marks={marks} enqueue={enqueue} onFocus={focusOn} />;
     } else {
-      content = <FocusScreen tasks={current.tasks} timer={timer} act={act} />;
+      content = <BoardScreen key={current.id} list={current} marks={marks} enqueue={enqueue} onFocus={focus} />;
     }
   }
 
@@ -191,10 +264,13 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     <>
       <Header
         username={username}
-        screen={screen}
+        lists={tabs}
+        timer={timer}
+        focusTitle={focusTitle}
         searching={searching}
         online={local?.sync.connection !== "offline"}
-        onScreen={show}
+        onPlay={play}
+        onFocus={() => setFocusing(true)}
         onSearch={() => setSearching(!searching)}
         onChangeClass={game?.settings?.hero_class !== undefined ? changeClass : undefined}
         onLogout={onLogout}
@@ -202,7 +278,8 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
       />
       {notes}
       <main className="content">{content}</main>
-      {!wide && <TabBar screen={screen} onScreen={show} />}
+      {!wide && <TabBar screen={screen} timer={timer} onScreen={show} onFocus={() => setFocusing(true)} />}
+      {focusWindow}
     </>
   );
 }

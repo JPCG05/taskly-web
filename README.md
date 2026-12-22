@@ -377,7 +377,7 @@ one pass by hand.
 
 ## Quest (a daily-quest game over your tasks)
 
-The Quest turns the tasks into a small game, which you play on the page alone (the Quest tab, below) or
+The Quest turns the tasks into a small game, which you play on the page alone (the Quest, below) or
 with Claude running it with you. Each day you pick a few
 tasks as that day's quests. Finishing the tasks clears the day, which earns XP: the hero levels
 up (your current class: each class has its own level, see Classes), and so do the areas of your life (Health, Work...) that the quests count for. A tracker
@@ -427,17 +427,18 @@ the bosses' health. Where the app lets a card call Taskly, tapping a quest's cir
 (there is no undo on the card; reopen it in Taskly). Otherwise it is a picture of that moment: ask again
 after finishing something.
 
-### The Quest tab
+### The Quest on the page
 
-The page's fifth tab shows the same game without a chat. It needs no list, so it works before you
-have made one. It shows your hero, today's quests (tick one and the task is finished, as
+The page shows the same game without a chat. On a computer it is the dark bar over your tasks, on every
+list: tick a quest or add to a tracker there, and "Open camp" shows all of it. On a phone it is the tab in
+the middle. It needs no list, so it works before you have made one. It shows your hero, today's quests (tick one and the task is finished, as
 anywhere) with the day's verdict in words (cleared, in progress or rested, never a count of
 what's left), your bosses with their health (a boss's unticked checklist steps; ticking a step is
 a hit), the time left on a timed boss (which you can change or remove), and a way to retake an overdue boss with optional new time, your trackers with a +1 button, or a field for the amount (and a 5-second Undo), today's side
 quests (take, done, skip, a thumbs up or down; their links open only if they are `http` or `https`) and
 the character sheet (your class's level and the others you have played, the area levels, the Compound number, streak and shields, trophies and rewards).
 
-**Playing without an AI.** Everything can be made and changed on the tab, so all it takes is a Taskly account:
+**Playing without an AI.** Everything can be made and changed there, so all it takes is a Taskly account:
 
 1. **Start here** offers the usual areas (Work, Body, Mind...) the first time; later, Change next to Areas.
 2. **Add quest** takes a new one (it becomes a task on the list you pick) or one of your open tasks. The
@@ -455,7 +456,7 @@ and changing areas, bosses, trackers, side quests, rewards and settings, and clo
 
 Quests and bosses are ordinary tasks, so the other tabs show them too: Today opens with a "Today's
 quests" section, and Today, the List and the Board mark them Quest or Boss. The crossed swords on an
-open task make it one of today's quests, and the lit Quest tag (or the × on the Quest tab) takes it
+open task make it one of today's quests, and the lit Quest tag (or the × in the Quest) takes it
 off again; the task stays. Deleting the task of an open quest takes it off the day too.
 
 Offline, those changes, tracker +1s and encounter taps are queued like task changes
@@ -492,7 +493,7 @@ questions, one tap each, with Back. It suggests a class ("You sound like an arch
 and the other five are one tap away. Someone who has played can also stay a knight, and someone new can
 pick a class without the test. Either way the test doesn't come back. It opens only as the page
 opens (never while you are typing or searching) and needs a connection. Nothing changes until you
-press a class's button; then the Quest tab shows the new hero, who celebrates once ("You're an archer").
+press a class's button; then the Quest shows the new hero, who celebrates once ("You're an archer").
 
 **Change class** in the menu (☰) opens the classes, starting from your current one, whenever you like,
 online. There is no retake.
@@ -563,8 +564,11 @@ taskly/
 frontend/
   src/          the page: React + TypeScript (api.ts calls the API; sync.ts sends the queued task changes and downloads /api/sync)
     store.ts, view.ts, sync.ts, device.ts, useLocal.ts, StatusLine.tsx   the device's copy (IndexedDB) and its queue of unsent changes, what the screen shows, syncing, the page's one store and sync, the hook that triggers syncs, the "N changes waiting" line
-    Login.tsx, Header.tsx, ChangePassword.tsx   the login screen, the header (screen tabs, your name, light/dark, the menu) and the phone's tab bar, the password form
-    ListsPage.tsx   everything after logging in: the header and the Today, List, Board, Focus and Quest screens
+    Login.tsx, Header.tsx, ChangePassword.tsx   the login screen, the header (the timer, search, the menu) and the phone's tab bar, the password form
+    ListsPage.tsx, screen.ts   everything after logging in: on a phone the Today, List, Quest and Board tabs; wide the lists as tabs, the Quest bar and the tasks
+    ListTabs.tsx, fitting.ts   the wide layout's tabs: Today and the lists that fit, and "All lists"
+    WorkScreen.tsx, TaskSections.tsx, cut.ts   the wide layout's tasks: Today or a list, as a list or a board, long ones with "Show more"
+    QuestBar.tsx    the Quest folded over the tasks, in the wide layout; it opens into QuestScreen.tsx
     TodayScreen.tsx, today.ts   the Today screen: from every list, what's starred (whatever its date), overdue, due today and in progress, then what was done today; its add bar adds a task due today to the list picked there
     ListScreen.tsx, TaskItem.tsx, NewList.tsx, ListSettings.tsx   the List screen: the picker, the "Due today" filter, the add bar, the tasks (each with its star), new list, members and rename/delete
     CalendarSettings.tsx, googleCalendar.ts   a list's Google Calendar, in its settings: connect, the calendar, the notes, disconnect
@@ -575,9 +579,9 @@ frontend/
     BoardScreen.tsx   the Board: New, In progress and Done columns; buttons move a card, and on a desktop so does dragging it; a click on a card opens its checklist
     ClearDone.tsx   "Clear done" (List and Board): deletes a list's finished tasks after an inline confirmation
     SearchScreen.tsx, search.ts   search every list (the header's magnifier), on the device's copy
-    FocusScreen.tsx, timer.ts, useTimer.ts   the Focus screen's pomodoro timer, the task focused on and the sessions per task (kept on the device only)
+    FocusWindow.tsx, focusPick.ts, timer.ts, useTimer.ts   the Focus window: the pomodoro timer, the task and changing it, the task focused on and the sessions per task (kept on the device only)
     stages.ts     a task's stage (status): labels, the Board's buttons and drops, the List's and Today's headlines
-    Chrome.tsx, style.css, useWide.ts   shared pieces (wordmark, avatar, blobs), the "Organic" look (Archivo, bundled locally), desktop vs phone at 900px
+    Chrome.tsx, style.css, useWide.ts   shared pieces (wordmark, avatar, blobs), the "Organic" look (Archivo, bundled locally), wide vs phone at 700px
     QuestScreen.tsx, DayPanel.tsx, BossCard.tsx, TrackerRow.tsx, Encounters.tsx, CharacterSheet.tsx, questText.ts   the Quest screen and its parts, and its words
     AddQuest.tsx, CloseDay.tsx, BossForm.tsx, TrackerForm.tsx, AreasEditor.tsx, EncounterForm.tsx, RewardsEditor.tsx, GameSettingsForm.tsx   its forms, so the game needs no agent
     questEdit.ts, QuestFields.tsx, useGameCall.ts   what the forms work out, the fields they share, and their calls to the server

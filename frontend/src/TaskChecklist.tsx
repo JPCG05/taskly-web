@@ -5,7 +5,7 @@
 // it, and the field at the bottom adds one (Enter adds and stays, for typing several in a row; it takes
 // the focus only while there are no steps, so opening a checklist to tick doesn't pop up a phone's keyboard).
 import { Check, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { ChecklistItem, Task } from "./api";
 import { CHECKLIST_MAX, ITEM_MAX, progress } from "./checklist";
 import type { DraftStep } from "./draft";
@@ -32,9 +32,10 @@ export function ProgressBar({ items, className = "" }: { items: ChecklistItem[];
   return <Meter value={done} max={total} label={`${done} of ${total} steps done`} className={className} />;
 }
 
-type Props = { task: Task; title: string; enqueue: Enqueue; onClose: () => void };
+// bare: part of something else (a boss's card, the Focus window), so no bar and no Close or Remove.
+type Props = { task: Task; title: string; enqueue: Enqueue; onClose: () => void; bare?: boolean };
 
-export function ChecklistEditor({ task, title, enqueue, onClose }: Props) {
+export function ChecklistEditor({ task, title, enqueue, onClose, bare = false }: Props) {
   // The steps as this editor last sent them. Changes queued here but not yet back in task.checklist
   // would otherwise be lost by the next edit, which sends the whole list: so the task's list is taken
   // only when nothing from here is on its way (another device's change, after a sync).
@@ -95,7 +96,7 @@ export function ChecklistEditor({ task, title, enqueue, onClose }: Props) {
   return (
     <div className="checklist-editor" role="group" aria-label={`checklist of "${title}"`}
          onKeyDown={(e) => e.key === "Escape" && onClose()}>
-      {items.length > 0 && <ProgressBar items={items} />}
+      {!bare && items.length > 0 && <ProgressBar items={items} />}
       {items.length > 0 && (
         <ul className="checklist-items">
           {items.map((item) => (
@@ -125,10 +126,12 @@ export function ChecklistEditor({ task, title, enqueue, onClose }: Props) {
           <button type="submit" className="primary" disabled={!adding.trim()}>Add</button>
         </form>
       )}
-      <div className="notes-actions">
-        <button type="button" className="text" onClick={onClose}>Close</button>
-        {items.length > 0 && <button type="button" className="text" onClick={() => edit([])}>Remove checklist</button>}
-      </div>
+      {!bare && (
+        <div className="notes-actions">
+          <button type="button" className="text" onClick={onClose}>Close</button>
+          {items.length > 0 && <button type="button" className="text" onClick={() => edit([])}>Remove checklist</button>}
+        </div>
+      )}
     </div>
   );
 }
@@ -176,9 +179,10 @@ export function DraftSteps({ steps, onChange, label = "checklist of the new task
   );
 }
 
-// The Board's: a card's title, stage and notes, and its checklist to tick and edit. Escape, Close, ×
+// The Board's: a card's title, stage and notes, what can be done with it (children: the wide Board's buttons),
+// and its checklist to tick and edit. Escape, Close, ×
 // or a click outside closes it.
-export function ChecklistDialog({ task, enqueue, onClose }: { task: Task; enqueue: Enqueue; onClose: () => void }) {
+export function ChecklistDialog({ task, enqueue, onClose, children }: { task: Task; enqueue: Enqueue; onClose: () => void; children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = `dialog-title-${task.id}`;
 
@@ -208,6 +212,7 @@ export function ChecklistDialog({ task, enqueue, onClose }: { task: Task; enqueu
         </div>
         <span className={`chip chip-${task.status}`}>{stage(task.status).label}</span>
         {task.notes && <p className="card-notes"><NotesText text={task.notes} /></p>}
+        {children}
         <ChecklistEditor task={task} title={task.title} enqueue={enqueue} onClose={onClose} />
       </div>
     </dialog>

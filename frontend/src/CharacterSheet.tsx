@@ -5,11 +5,12 @@
 // connection, and a refusal shows the server's words under it. The areas, the rewards and how the game
 // runs are changed here too (AreasEditor, RewardsEditor and GameSettingsForm).
 import { Lock, Settings2, Shield } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, ApiError, type Game, type GameReward } from "./api";
 import { AreasEditor } from "./AreasEditor";
 import { sync } from "./device";
 import { localDay } from "./due";
+import { Fold } from "./Fold";
 import { roman, SHIELDS_MAX } from "./gameRules";
 import { GameSettingsForm } from "./GameSettingsForm";
 import { alsoPlayed, HERO, heroClass, rewardOf } from "./heroClasses";
@@ -17,22 +18,29 @@ import { levelLine } from "./questText";
 import { RewardsEditor } from "./RewardsEditor";
 import { Meter } from "./TaskChecklist";
 
-type Props = { game: Game; online: boolean };
+// scene: the hero's, on top of the card (the wide camp); on a phone it stands apart.
+type Props = { game: Game; online: boolean; scene?: ReactNode };
 
-export function CharacterSheet({ game, online }: Props) {
+export function CharacterSheet({ game, online, scene }: Props) {
   const [panel, setPanel] = useState<"areas" | "rewards" | "settings" | null>(null);
   const { hero, areas, compound, streak } = game;
   const close = () => setPanel(null);
   const also = alsoPlayed(game);
   const offline = online ? undefined : "Needs a connection";
+  const toClaim = game.rewards.some((reward) => reward.unlocked && !reward.claimed_on);
+  const wins = game.trophies.length;
+  const settings = (
+    <button type="button" className="delete" aria-label="game settings" title={offline ?? "Game settings"} disabled={!online}
+            aria-expanded={panel === "settings"} onClick={() => setPanel(panel === "settings" ? null : "settings")}>
+      <Settings2 aria-hidden="true" />
+    </button>
+  );
   return (
     <section className="card quest-card character-sheet" aria-labelledby="quest-sheet">
+      {scene}
       <div className="quest-card-head">
         <h2 id="quest-sheet">Character</h2>
-        <button type="button" className="delete" aria-label="game settings" title={offline ?? "Game settings"} disabled={!online}
-                aria-expanded={panel === "settings"} onClick={() => setPanel(panel === "settings" ? null : "settings")}>
-          <Settings2 aria-hidden="true" />
-        </button>
+        {settings}
       </div>
       {panel === "settings" && <GameSettingsForm game={game} onClose={close} />}
       <div className="hero-line">
@@ -86,28 +94,31 @@ export function CharacterSheet({ game, online }: Props) {
         </ul>
       )}
 
-      {game.trophies.length > 0 && (
-        <div>
-          <h3 className="quest-subhead">Bosses defeated</h3>
-          <ul className="trophies">
-            {game.trophies.map((boss) => <li key={boss.id}>{boss.title}</li>)}
-          </ul>
-        </div>
-      )}
-      <div className="sheet-part">
-        <h3 className="quest-subhead">Rewards</h3>
-        {panel !== "rewards" && (
-          <button type="button" className="text" aria-label="change the rewards" disabled={!online} title={offline} onClick={() => setPanel("rewards")}>
-            {game.rewards.length > 0 ? "Change" : "Add one"}
-          </button>
+      <Fold label="Rewards and wins" opened={toClaim}
+            note={toClaim ? "One to claim" : wins > 0 ? `${wins} ${wins === 1 ? "boss" : "bosses"} defeated` : undefined}>
+        {game.trophies.length > 0 && (
+          <div>
+            <h3 className="quest-subhead">Bosses defeated</h3>
+            <ul className="trophies">
+              {game.trophies.map((boss) => <li key={boss.id}>{boss.title}</li>)}
+            </ul>
+          </div>
         )}
-      </div>
-      {panel === "rewards" && <RewardsEditor game={game} onClose={close} />}
-      {panel !== "rewards" && game.rewards.length > 0 && (
-        <ul className="rewards">
-          {game.rewards.map((reward) => <RewardRow key={reward.id} reward={reward} game={game} online={online} />)}
-        </ul>
-      )}
+        <div className="sheet-part">
+          <h3 className="quest-subhead">Rewards</h3>
+          {panel !== "rewards" && (
+            <button type="button" className="text" aria-label="change the rewards" disabled={!online} title={offline} onClick={() => setPanel("rewards")}>
+              {game.rewards.length > 0 ? "Change" : "Add one"}
+            </button>
+          )}
+        </div>
+        {panel === "rewards" && <RewardsEditor game={game} onClose={close} />}
+        {panel !== "rewards" && game.rewards.length > 0 && (
+          <ul className="rewards">
+            {game.rewards.map((reward) => <RewardRow key={reward.id} reward={reward} game={game} online={online} />)}
+          </ul>
+        )}
+      </Fold>
     </section>
   );
 }

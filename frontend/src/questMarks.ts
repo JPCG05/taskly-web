@@ -1,7 +1,7 @@
 // Which tasks are today's quests or an active boss, for the tags and the button on Today, the List and
 // the Board (QuestChip.tsx), and the queue changes that put a task on the day or take it off. Read from
 // the game as the Quest screen draws it, unsent changes included (gameView.applyGameQueue).
-import type { Game } from "./api";
+import type { DayQuest, Game, Task } from "./api";
 import { localDay } from "./due";
 import type { TaskChange } from "./store";
 
@@ -21,6 +21,13 @@ export function questMarks(game: Game | undefined, now: Date): QuestMarks {
   }
   if (!game.day.closed) marks.day = game.today;
   return marks;
+}
+
+// A quest's tick: whether it's done, and whether it can be ticked. One decided another way (carried, dropped...) or
+// whose task is gone can't.
+export function questTick(outcome: DayQuest["outcome"], task: Task | undefined): { done: boolean; tickable: boolean } {
+  const done = outcome === "done" || task?.status === "done";
+  return { done, tickable: !!task && !done && (outcome === null || outcome === "lapsed") };
 }
 
 // area: the area it counts for (null: none); left out, a quest already there keeps its own.

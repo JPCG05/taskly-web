@@ -66,7 +66,7 @@ test("ticking a step names it; the tick that finishes a repeating task names the
   expect(checkChange({ ...weekly, status: "done" } as Task, "c2", true, now).body).toEqual({ check: { id: "c2", done: true } }); // done already
 });
 
-test("the Focus screen's task: the one picked if it's open in this list, else the one working on", () => {
+test("the Focus window's task: the one picked if it's open in this list, else the one working on", () => {
   const tasks = [task("a", "new"), task("b", "progress"), task("c", "done")];
   expect(focusTask(tasks, "a")?.title).toBe("a");
   expect(focusTask(tasks, null)?.title).toBe("b");

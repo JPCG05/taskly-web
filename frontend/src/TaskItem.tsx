@@ -4,7 +4,7 @@
 // calendar chip its due date and time (on an open task without one, just the calendar; a repeating
 // one adds the repeat mark) and opens the due date picker, the notes button opens the notes (on an
 // open task without any, adds them), the star stars it (on a done task, shown only if starred), the
-// timer button (open tasks) focuses on it on the Focus screen, × deletes. The checklist button shows
+// timer button (open tasks) focuses on it in the Focus window, × deletes. The checklist button shows
 // how much of its checklist is ticked (a bar and 2/5; on an open task without one, just the icon) and
 // opens it (TaskChecklist.tsx). One editor opens at a time. On Today it names its list (listName), in its
 // labels too, as two lists can each have an "Eggs". A task opened from search scrolls into view
