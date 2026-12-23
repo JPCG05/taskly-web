@@ -391,7 +391,9 @@ key**, so each person pays for their own (with Haiku, the default, usually well 
 chat's settings show about how much this month).
 
 **Using it.** Make a key at [platform.claude.com](https://platform.claude.com/settings/keys) and add a little credit
-there (a Claude subscription doesn't cover API use), then paste it into the chat. In its settings (the gear) you
+there (Claude's Max, Ultra and Team plans
+[include some each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans),
+claimed in Claude's billing settings; Free and Pro don't), then paste it into the chat. In its settings (the gear) you
 pick the model, Haiku or Sonnet, tick the lists whose notes Claude may read (none at first), and replace or remove the
 key.
 

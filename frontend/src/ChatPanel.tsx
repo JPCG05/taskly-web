@@ -211,7 +211,7 @@ export function ChatSettings({ status, onChanged, onForget, onDone }: SettingsPr
           </label>
           <p className="hint">
             Make one at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a> and add a
-            little credit there. A Claude subscription doesn't cover it. The key is stored encrypted and never shown again.
+            little credit there. Claude's Max, Ultra and Team plans include API credit you can claim; Free and Pro don't. The key is stored encrypted and never shown again.
           </p>
           <div className="row">
             <button type="submit" className="primary" disabled={busy || !key.trim()}>{busy ? "Checking…" : "Save key"}</button>
