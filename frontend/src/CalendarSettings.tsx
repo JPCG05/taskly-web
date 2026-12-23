@@ -1,6 +1,7 @@
 // The Google Calendar window, from the header's menu: connect, then which of your own calendars each of your
 // lists goes to (or none), whether its notes go too, and disconnect. Online only, like the rest of the
 // settings. The page never holds a Google token. Coming back from Google's sign-in (/?google=...) opens it.
+import { closeWindow, openWindow } from "./motion";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { ApiError } from "./api";
@@ -8,8 +9,9 @@ import { chooseCalendar, connectGoogle, disconnectGoogle, googleStatus, returnMe
 
 type Note = { text: string; error: boolean } | null;
 
-export function CalendarSettings({ back, onDone }: { back: string | null; onDone: () => void }) {
+export function CalendarSettings({ back, onDone: onGone }: { back: string | null; onDone: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const onDone = () => closeWindow(dialog.current, onGone);
   const [status, setStatus] = useState<GoogleStatus | null | "failed">(null);
   const [note, setNote] = useState<Note>(() => returnMessage(back));
   const [busy, setBusy] = useState(false);
@@ -25,7 +27,7 @@ export function CalendarSettings({ back, onDone }: { back: string | null; onDone
 
   useEffect(() => {
     const shown = dialog.current;
-    shown?.showModal();
+    openWindow(shown);
     void load();
     return () => shown?.close();
   }, []);

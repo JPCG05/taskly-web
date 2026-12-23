@@ -4,6 +4,7 @@
 // checklist.ts), click a step to rename it (Enter or leaving the field saves, Escape cancels), × removes
 // it, and the field at the bottom adds one (Enter adds and stays, for typing several in a row; it takes
 // the focus only while there are no steps, so opening a checklist to tick doesn't pop up a phone's keyboard).
+import { closeWindow, openWindow } from "./motion";
 import { Check, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { ChecklistItem, Task } from "./api";
@@ -182,13 +183,14 @@ export function DraftSteps({ steps, onChange, label = "checklist of the new task
 // The Board's: a card's title, stage and notes, what can be done with it (children: the wide Board's buttons),
 // and its checklist to tick and edit. Escape, Close, ×
 // or a click outside closes it.
-export function ChecklistDialog({ task, enqueue, onClose, children }: { task: Task; enqueue: Enqueue; onClose: () => void; children?: ReactNode }) {
+export function ChecklistDialog({ task, enqueue, onClose: onGone, children }: { task: Task; enqueue: Enqueue; onClose: () => void; children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = `dialog-title-${task.id}`;
+  const onClose = () => closeWindow(dialog.current, onGone);
 
   useEffect(() => {
     const shown = dialog.current;
-    shown?.showModal();
+    openWindow(shown);
     return () => shown?.close();
   }, []);
 

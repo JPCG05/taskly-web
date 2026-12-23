@@ -56,7 +56,8 @@ function worldOn(renderer: WebGLRenderer, canvas: HTMLCanvasElement, initial: Wo
   let disposed = false;
 
   const fit = () => {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+    // On its way between the bar and the camp (motion.ts) the canvas keeps one size, and its frame cuts it.
+    const [w, h] = canvas.dataset.hold?.split(",").map(Number) ?? [canvas.clientWidth, canvas.clientHeight];
     if (!w || !h) return false;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const size = renderer.getSize(new Vector2());

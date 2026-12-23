@@ -7,11 +7,16 @@
 // The class test (ClassFlowScreen) takes the place of all of it: it opens by itself, once, as the page opens for
 // an account without a class, and from the menu's "Change class".
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Game } from "./api";
 import { BoardScreen } from "./BoardScreen";
 import { Empty } from "./Chrome";
 import { asksForClass } from "./classFlow";
 import { ClassFlow } from "./ClassFlowScreen";
+import { heroClass } from "./heroClasses";
+import { useSceneHost } from "./HeroScene";
+import { KnightScene } from "./KnightScene";
+import { morphQuest, turn, welcome } from "./motion";
 import { focusEntry } from "./focusPick";
 import { FocusWindow } from "./FocusWindow";
 import type { HeroClass } from "./gameRules";
@@ -24,7 +29,7 @@ import { pickList, savedList, saveList } from "./pickList";
 import { QuestBar } from "./QuestBar";
 import { questMarks } from "./questMarks";
 import { QuestScreen } from "./QuestScreen";
-import { savedCamp, savedScreen, savedView, saveCamp, saveScreen, saveView, type Screen, type View } from "./screen";
+import { SCREENS, savedCamp, savedScreen, savedView, saveCamp, saveScreen, saveView, type Screen, type View } from "./screen";
 import { SearchScreen } from "./SearchScreen";
 import { StatusLine } from "./StatusLine";
 import { TodayScreen } from "./TodayScreen";
@@ -60,6 +65,20 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   const typed = useRef(false);
   const [leftAt, setLeftAt] = useState<number | null>(null); // where the page was scrolled when the class test took its place
   const [joined, setJoined] = useState<HeroClass>(); // the class just chosen, until the Quest has celebrated it
+
+  const host = useSceneHost(); // the hero's scene, one for the bar, the camp and the phone's tab
+  const [met, setMet] = useState(false); // it has been on the page: from then on it's kept
+  const hud = useRef<HTMLElement>(null);
+
+  const loaded = local !== null;
+  useLayoutEffect(() => {
+    if (loaded) welcome();
+  }, [loaded]);
+
+  const onQuest = wide || screen === "quest";
+  useEffect(() => {
+    if (onQuest) setMet(true);
+  }, [onQuest]);
 
   useEffect(() => {
     if (!found) return;
@@ -115,6 +134,10 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     window.scrollTo(0, 0);
   }
 
+  // From a tab: the page's part that changes slides the way the tabs go.
+  const place = (of: Screen) => SCREENS.findIndex((s) => s.screen === of);
+  const goTo = (next: Screen) => next !== screen && turn(place(next) - place(screen), () => show(next));
+
   function choose(id: string) {
     setSelected(id);
     saveList(id);
@@ -127,12 +150,12 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   }
 
   function changeView(next: View) {
-    setView(next);
+    turn(0, () => setView(next));
     saveView(next);
   }
 
   function openCamp(open: boolean, boss?: string) {
-    setCamp({ open, boss });
+    morphQuest(hud.current, () => setCamp({ open, boss }));
     saveCamp(open);
   }
 
@@ -170,6 +193,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   let tabs: ReactNode = null;
   let focusTitle: string | undefined;
   let focusWindow: ReactNode = null;
+  let scene: ReactNode = null;
   let play = () => setFocusing(true);
   if (local && !local.stored) {
     // The first download hasn't arrived yet: the status line says why.
@@ -195,15 +219,23 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     );
     const covered = focusing || dialog;
     const quest = {
-      game, lists, local, enqueue, covered, joined, onJoined: () => setJoined(undefined), onFocus: focus,
+      game, lists, local, enqueue, host, joined, onFocus: focus,
     };
+    if (game && (met || onQuest)) {
+      const cls = heroClass(game);
+      scene = createPortal(
+        <KnightScene key={cls} game={game} cls={cls} covered={covered} calm={wide && !camp.open} joined={joined} onJoined={() => setJoined(undefined)} />, host);
+    }
     // The phone's Quest tab has no list: wide, it's Today with the camp over it.
     const list = screen === "list" || screen === "board" ? current : undefined;
 
     if (wide) {
       tabs = (
         <ListTabs lists={lists} chosen={searching ? "" : list?.id ?? null} online={local.sync.connection === "online"}
-          onToday={() => show("today")} onList={chooseList} onNew={() => {
+          onToday={() => list && turn(-1, () => show("today"))} onList={(id) => {
+            const at = (of: string | undefined) => lists.findIndex((l) => l.id === of);
+            if (id !== list?.id) turn(at(id) - at(list?.id), () => chooseList(id));
+          }} onNew={() => {
             setMaking(true);
             window.scrollTo(0, 0);
           }} />
@@ -219,10 +251,10 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
             chooseList(id);
           }} onCancel={() => setMaking(false)} />}
           {error && <p className="error" role="alert">{error}</p>}
-          <section className="hud" aria-label="Quest">
+          <section className="hud" aria-label="Quest" ref={hud}>
             {camp.open && game
               ? <QuestScreen {...quest} boss={camp.boss} onFold={() => openCamp(false)} />
-              : <QuestBar game={game} lists={lists} covered={covered} enqueue={enqueue} onOpen={(boss) => openCamp(true, boss)} />}
+              : <QuestBar game={game} lists={lists} host={host} enqueue={enqueue} onOpen={(boss) => openCamp(true, boss)} />}
           </section>
           <WorkScreen key={list?.id ?? "today"} lists={lists} list={list} view={view} me={data.me} marks={marks} local={local} enqueue={enqueue}
             found={found} onView={changeView} onFocus={focus} onDialog={setDialog} onSessionLost={onSessionLost} />
@@ -278,8 +310,9 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
       />
       {notes}
       <main className="content">{content}</main>
-      {!wide && <TabBar screen={screen} timer={timer} onScreen={show} onFocus={() => setFocusing(true)} />}
+      {!wide && <TabBar screen={screen} timer={timer} onScreen={goTo} onFocus={() => setFocusing(true)} />}
       {focusWindow}
+      {scene}
     </>
   );
 }

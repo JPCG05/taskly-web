@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Game, TaskList } from "./api";
 import { PauseIcon, PlayIcon } from "./Chrome";
 import { dueOf } from "./due";
+import { closeWindow, openWindow } from "./motion";
 import { areaOfTask, focusEntry, focusGroups } from "./focusPick";
 import type { QuestMarks } from "./questMarks";
 import { areaLabel } from "./questText";
@@ -35,9 +36,11 @@ type Props = {
   timer: Timer; act: TimerAction; enqueue: Enqueue; onClose: () => void;
 };
 
-export function FocusWindow({ lists, chosen, game, marks, timer, act, enqueue, onClose }: Props) {
+export function FocusWindow({ lists, chosen, game, marks, timer, act, enqueue, onClose: onGone }: Props) {
   const wide = useWide();
   const dialog = useRef<HTMLDialogElement>(null);
+  // Into the header's clock, where the timer goes on.
+  const onClose = () => closeWindow(dialog.current, onGone, document.querySelector(".mini-timer"));
   const play = useRef<HTMLButtonElement>(null);
   const [changing, setChanging] = useState(false);
   const now = useNow(timer.running);
@@ -47,7 +50,7 @@ export function FocusWindow({ lists, chosen, game, marks, timer, act, enqueue, o
 
   useEffect(() => {
     const shown = dialog.current;
-    shown?.showModal();
+    openWindow(shown);
     play.current?.focus();
     return () => shown?.close();
   }, []);
