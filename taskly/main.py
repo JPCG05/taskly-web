@@ -9,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 
-from . import (auth, calendar_sync, db, game_routes, gcal, google_routes, mcp_server, oauth_routes, reminder_routes,
+from . import (ai_chat, ai_routes, auth, calendar_sync, db, game_routes, gcal, google_routes, mcp_server, oauth_routes, reminder_routes,
                reminders, routes)
 from .settings import Settings
 
@@ -57,12 +57,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                   openapi_url="/openapi.json" if docs else None, lifespan=lifespan)
     app.state.settings = settings
     app.state.google = google  # None: Google Calendar isn't set up (google_routes answers 404)
+    app.state.chat = ai_chat.Chat(settings, agents) if settings.ai_keys_key else None  # None: no chat here
     app.add_exception_handler(RequestValidationError, invalid_request)
     auth.install(app)
     app.include_router(routes.router)
     app.include_router(game_routes.router)
     app.include_router(reminder_routes.router)
     app.include_router(google_routes.router)
+    app.include_router(ai_routes.router)
     app.include_router(oauth_routes.router)
     # A route, not a mount: exactly /mcp, the address agents are given (a mount would redirect to /mcp/).
     app.add_route(oauth_routes.MCP_PATH, mcp_server.Guard(agents, settings))

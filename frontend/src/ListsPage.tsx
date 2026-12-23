@@ -1,7 +1,7 @@
 // Everything after logging in. On a phone: the header, the Today, List, Quest and Board screens and the tab bar. Wide
 // (useWide.ts): the header with the lists as tabs, the Quest bar, which opens into the camp, and under it the tasks of
 // Today or of a list (WorkScreen.tsx). On both, search takes the screen's place while it's open and the Focus
-// window opens over the page. The lists come from the device's
+// window opens over the page, as does the chat (ChatPanel.tsx), beside it when wide. The lists come from the device's
 // copy (works offline); task changes queue up and sync, list and member changes go straight to the
 // server and need a connection. The Quest draws the device's copy of the game with the queue on top.
 // The class test (ClassFlowScreen) takes the place of all of it: it opens by itself, once, as the page opens for
@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import type { Game } from "./api";
 import { BoardScreen } from "./BoardScreen";
 import { Empty } from "./Chrome";
+import { ChatPanel } from "./ChatPanel";
 import { asksForClass } from "./classFlow";
 import { ClassFlow } from "./ClassFlowScreen";
 import { focusEntry } from "./focusPick";
@@ -34,6 +35,7 @@ import { SearchScreen } from "./SearchScreen";
 import { StatusLine } from "./StatusLine";
 import { TodayScreen } from "./TodayScreen";
 import { useLocal } from "./useLocal";
+import { useChat } from "./useChat";
 import { useChange } from "./useChange";
 import { focusOn, keepCounts, pick, toggle } from "./timer";
 import { useTimer } from "./useTimer";
@@ -56,6 +58,8 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   const { change, error } = useChange(onSessionLost);
   const [timer, act] = useTimer();
   const [focusing, setFocusing] = useState(false); // the Focus window
+  const chat = useChat(); // here, so closing its window doesn't end the conversation
+  const [chatting, setChatting] = useState(false);
   const [dialog, setDialog] = useState(false); // a card's, on the board
   const [searching, setSearching] = useState(false);
   const [found, setFound] = useState<string | null>(null); // a task opened from search, highlighted for a moment
@@ -106,7 +110,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
 
   // A tab shows from the device's copy until the game arrives; the test then opens instead of drawing it once more.
   useLayoutEffect(() => {
-    const held = { asked: asked.current, typed: typed.current, open: searching || focusing || choosing !== null };
+    const held = { asked: asked.current, typed: typed.current, open: searching || focusing || chatting || choosing !== null };
     if (!local || !asksForClass(local.game, local.sync.connection, openedAt, held)) return;
     asked.current = true;
     setLeftAt(window.scrollY);
@@ -217,7 +221,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     focusWindow = focusing && (
       <FocusWindow lists={lists} chosen={current?.id ?? null} game={game} marks={marks} timer={timer} act={act} enqueue={enqueue} onClose={() => setFocusing(false)} />
     );
-    const covered = focusing || dialog;
+    const covered = focusing || dialog || (chatting && !wide);
     const quest = {
       game, lists, local, enqueue, host, joined, onFocus: focus,
     };
@@ -300,10 +304,12 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
         timer={timer}
         focusTitle={focusTitle}
         searching={searching}
+        chatting={chatting}
         online={local?.sync.connection !== "offline"}
         onPlay={play}
         onFocus={() => setFocusing(true)}
         onSearch={() => setSearching(!searching)}
+        onChat={() => setChatting(!chatting)}
         onChangeClass={game?.settings?.hero_class !== undefined ? changeClass : undefined}
         onLogout={onLogout}
         focusMenu={leftAt !== null}
@@ -311,6 +317,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
       {notes}
       <main className="content">{content}</main>
       {!wide && <TabBar screen={screen} timer={timer} onScreen={goTo} onFocus={() => setFocusing(true)} />}
+      {chatting && <ChatPanel chat={chat} online={local?.sync.connection !== "offline"} onClose={() => setChatting(false)} />}
       {focusWindow}
       {scene}
     </>

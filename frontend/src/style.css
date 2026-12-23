@@ -329,7 +329,7 @@ html { scroll-padding-top: calc(var(--stick-top, 0px) + var(--stick-toolbar, 0px
 .reminder-option input[type="checkbox"] { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--primary); }
 .stack label.reminder-at { flex-direction: row; align-items: center; gap: 10px; margin-top: -4px; padding-left: 32px; font-size: 14px; }
 .card .reminder-at input { height: 38px; padding: 0 12px; }
-.card input, .welcome input {
+.card input, .welcome input, .chat-settings input[type="password"] {
   min-width: 0;
   height: 44px;
   padding: 0 18px;
@@ -1476,3 +1476,52 @@ button.bar-pill:hover:not(:disabled) { background: #41364f; }
 }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(0.95); } }
 @keyframes fold-in { from { opacity: 0; transform: translateY(-8px); } }
+
+/* ---------- The chat ---------- */
+
+/* On a phone it takes the screen; wide, it sits in the corner and the page under it stays usable. */
+.chat { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--raised); color: var(--text); outline: none; animation: chat-in 0.24s cubic-bezier(0.2, 0, 0, 1); }
+@keyframes chat-in { from { opacity: 0; transform: translateY(24px); } }
+.chat-head { display: flex; align-items: center; gap: 2px; padding: 10px 10px 6px 20px; }
+.chat-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; }
+.chat-head .round:hover, .chat-head .round[aria-pressed="true"] { background: var(--ground); }
+.chat-body { flex: 1; min-height: 0; margin: 0; padding: 6px 20px 16px; overflow-y: auto; overscroll-behavior: contain; }
+.chat-log { display: flex; flex-direction: column; gap: 10px; }
+.chat-start { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: auto; }
+.chat-start .action, .chat-error .action { margin-left: 0; }
+.bubble { align-self: flex-start; max-width: 88%; margin: 0; padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: var(--ground); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.bubble p { margin: 0; }
+.bubble p + p { margin-top: 8px; }
+.bubble .bubble-item { display: flex; gap: 8px; }
+.bubble .bubble-item + .bubble-item { margin-top: 4px; }
+.bubble.mine { align-self: flex-end; border-radius: 18px 18px 6px; background: var(--primary); color: var(--on-primary); white-space: pre-wrap; }
+.chat-change { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+.chat-change svg { flex: none; margin-top: 2px; }
+.chat-thinking { margin: 0; animation: chat-wait 1.4s ease-in-out infinite alternate; }
+@keyframes chat-wait { from { opacity: 0.4; } }
+.chat-changes { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1.5px solid var(--primary); border-radius: 18px; font-size: 15px; overflow-wrap: anywhere; }
+.chat-changes label { display: flex; align-items: flex-start; gap: 10px; }
+.chat-changes input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
+.chat-changes b { font-weight: 600; }
+.chat-changes small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--soft); white-space: pre-wrap; }
+.chat-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chat-error p { margin: 0; }
+.chat-form { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--track); }
+/* 16px: a smaller field makes an iPhone zoom in. field-sizing grows it with the text, where it's known. */
+.chat-form textarea { flex: 1; min-width: 0; min-height: 46px; max-height: 140px; padding: 11px 16px; border: 1px solid var(--track); border-radius: 23px; background: var(--ground); color: var(--text); font: inherit; font-size: 16px; line-height: 22px; resize: none; field-sizing: content; }
+.chat-form textarea::placeholder { color: var(--muted); }
+.chat-settings { display: flex; flex-direction: column; gap: 14px; font-size: 15px; }
+.chat-settings p { margin: 0; }
+.chat-settings a { color: var(--link); }
+.chat-settings .select select { width: 100%; background: var(--ground); }
+.chat-settings fieldset { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; border: 0; }
+.chat-settings legend { margin-bottom: 8px; padding: 0; font-size: 14px; color: var(--muted); }
+.chat-settings fieldset label { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.chat-settings fieldset input { flex: none; width: 18px; height: 18px; accent-color: var(--primary); }
+@media (min-width: 700px) {
+  .chat { inset: auto 20px 20px auto; width: 400px; height: min(640px, calc(100dvh - 100px)); border: 1px solid var(--track); border-radius: 24px; box-shadow: var(--shadow-md); overflow: hidden; }
+  .chat-form textarea { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat, .chat-thinking { animation: none; }
+}

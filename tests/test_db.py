@@ -511,9 +511,23 @@ def test_migration_20_reads_google_both_ways(tmp_path, monkeypatch):
         conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
         conn.execute("INSERT INTO google_accounts (user_id, email, refresh_token, site) VALUES (1, 'm@x', 't', 's')")
         conn.execute("INSERT INTO calendar_events (user_id, task_id, calendar_id, event_id, sent_hash) VALUES (1, 'a', 'c', 'e', 'h')")
-    assert db.migrate(path) == len(db.MIGRATIONS) == 20
+    assert db.migrate(path) == len(db.MIGRATIONS)
     with closing(db.connect(path)) as conn, conn:
         assert conn.execute("SELECT agreed FROM calendar_events").fetchone()[0] is None  # release 1's: Taskly's then
         conn.execute("INSERT INTO calendar_syncs (user_id, calendar_id, sync_token) VALUES (1, 'c', 'tok')")
         conn.execute("DELETE FROM google_accounts")
         assert conn.execute("SELECT COUNT(*) FROM calendar_syncs").fetchone()[0] == 0
+
+
+def test_migration_21_keeps_everything_and_goes_with_the_account(tmp_path, monkeypatch):
+    path = str(tmp_path / "taskly.db")
+    migrate_to(path, 20, monkeypatch)
+    with sqlite3.connect(path) as conn:
+        conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
+    assert db.migrate(path) == len(db.MIGRATIONS) == 21
+    with closing(db.connect(path)) as conn, conn:
+        conn.execute("INSERT INTO ai_accounts (user_id, sealed_key, hint, model) VALUES (1, 's', '1234', 'm')")
+        conn.execute("INSERT INTO ai_usage (user_id, day) VALUES (1, '2026-12-23')")
+        conn.execute("DELETE FROM users")
+        for table in ("ai_accounts", "ai_usage"):
+            assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0

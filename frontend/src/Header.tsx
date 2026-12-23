@@ -1,10 +1,10 @@
 // The top of every signed-in screen: the wordmark, in the wide layout the lists (ListTabs.tsx; in a row of their own
 // under 1100px) and the timer (a phone has its tabs in the bar at the bottom, see TabBar), search (opens
-// SearchScreen), who is logged in and a menu (the burger button; wide, the avatar) with the light/dark choice, "Sync" (send waiting changes and download the latest now; the result shows in the status
+// SearchScreen), the chat (ChatPanel.tsx), who is logged in and a menu (the burger button; wide, the avatar) with the light/dark choice, "Sync" (send waiting changes and download the latest now; the result shows in the status
 // line), "Download" (install as an app), "Change class" (the Quest's; ListsPage opens its screen),
 // "Reminders" (notifications on this device, Reminders.tsx), "Google Calendar" (CalendarSettings.tsx, a window), "Change password" and "Log out" (the logout itself lives in App, so it survives the switch to the
 // login screen when the session has expired).
-import { Menu, Search, Swords } from "lucide-react";
+import { Menu, Search, Sparkles, Swords } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChangePassword } from "./ChangePassword";
 import { Avatar, PauseIcon, PlayIcon, Wordmark } from "./Chrome";
@@ -27,16 +27,18 @@ type Props = {
   timer: Timer;
   focusTitle: string | undefined; // the task being focused on
   searching: boolean;
+  chatting: boolean; // the chat is open (ChatPanel.tsx)
   online: boolean;
   onPlay: () => void;
   onFocus: () => void;
   onSearch: () => void;
+  onChat: () => void;
   onChangeClass?: () => void; // left out when the game isn't here yet, or is from before classes
   onLogout: () => void;
   focusMenu: boolean; // as it appears: back from the class test or from changing class, which is in the menu
 };
 
-export function Header({ username, lists, timer, focusTitle, searching, online, onPlay, onFocus, onSearch, onChangeClass, onLogout, focusMenu }: Props) {
+export function Header({ username, lists, timer, focusTitle, searching, chatting, online, onPlay, onFocus, onSearch, onChat, onChangeClass, onLogout, focusMenu }: Props) {
   const wide = useWide();
   const oneRow = useMedia("(min-width: 1100px)");
   const [open, setOpen] = useState(false);
@@ -96,6 +98,16 @@ export function Header({ username, lists, timer, focusTitle, searching, online, 
             onClick={onSearch}
           >
             <Search size={wide ? 18 : 20} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={wide ? "round outline" : "round"}
+            aria-label="Chat"
+            aria-expanded={chatting}
+            title="Chat about your tasks"
+            onClick={onChat}
+          >
+            <Sparkles size={wide ? 18 : 20} aria-hidden="true" />
           </button>
           {!wide && <Avatar name={username} />}
           <div className="menu" ref={menu}>
