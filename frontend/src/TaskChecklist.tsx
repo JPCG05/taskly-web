@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import type { ChecklistItem, Task } from "./api";
 import { CHECKLIST_MAX, ITEM_MAX, progress } from "./checklist";
 import type { DraftStep } from "./draft";
+import { closeWindow, openWindow } from "./motion";
 import { checkChange, stage } from "./stages";
 import { NotesText } from "./TaskNotes";
 import type { Enqueue } from "./useLocal";
@@ -182,13 +183,14 @@ export function DraftSteps({ steps, onChange, label = "checklist of the new task
 // The Board's: a card's title, stage and notes, what can be done with it (children: the wide Board's buttons),
 // and its checklist to tick and edit. Escape, Close, ×
 // or a click outside closes it.
-export function ChecklistDialog({ task, enqueue, onClose, children }: { task: Task; enqueue: Enqueue; onClose: () => void; children?: ReactNode }) {
+export function ChecklistDialog({ task, enqueue, onClose: onGone, children }: { task: Task; enqueue: Enqueue; onClose: () => void; children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = `dialog-title-${task.id}`;
+  const onClose = () => closeWindow(dialog.current, onGone);
 
   useEffect(() => {
     const shown = dialog.current;
-    shown?.showModal();
+    openWindow(shown);
     return () => shown?.close();
   }, []);
 

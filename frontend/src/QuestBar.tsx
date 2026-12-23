@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import type { DayQuest, Game, Task, TaskList, Tracker } from "./api";
 import { roman } from "./gameRules";
 import { HERO, heroClass } from "./heroClasses";
-import { KnightScene } from "./KnightScene";
+import { SceneSlot } from "./HeroScene";
 import { wholeNumber } from "./questEdit";
 import { questTick } from "./questMarks";
 import { afterDebrief, areaLabel, dayVerdictText, howMuch, levelLine, trackerGoal, trackerSoFar } from "./questText";
@@ -25,9 +25,9 @@ export function barQuests(quests: DayQuest[], tasks: Map<string, Task>, max: num
   return [...quests].sort((a, b) => done(a) - done(b)).slice(0, max);
 }
 
-type Props = { game: Game | undefined; lists: TaskList[]; covered: boolean; enqueue: Enqueue; onOpen: (boss?: string) => void };
+type Props = { game: Game | undefined; lists: TaskList[]; host: HTMLElement; enqueue: Enqueue; onOpen: (boss?: string) => void };
 
-export function QuestBar({ game, lists, covered, enqueue, onOpen }: Props) {
+export function QuestBar({ game, lists, host, enqueue, onOpen }: Props) {
   // As style.css, "The Quest bar": in one row from 1100px, with less in it until there's room.
   const row = useMedia("(min-width: 1100px)");
   const roomy = useMedia("(min-width: 1420px)");
@@ -56,7 +56,7 @@ export function QuestBar({ game, lists, covered, enqueue, onOpen }: Props) {
   return (
     <div className="quest-bar">
       <div className="bar-scene">
-        <KnightScene key={cls} game={game} cls={cls} covered={covered} calm />
+        <SceneSlot host={host} />
         <button type="button" aria-label="open the camp" title="Open camp" onClick={() => onOpen()} />
       </div>
       <div className="bar-top">

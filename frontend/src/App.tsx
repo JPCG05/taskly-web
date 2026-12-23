@@ -9,6 +9,7 @@ import { forgetDevice, store, sync } from "./device";
 import { ListsPage } from "./ListsPage";
 import { Login } from "./Login";
 import { isLoggedOut } from "./messages";
+import { welcome } from "./motion";
 import { forget as forgetPush } from "./push";
 import { prepareForUser } from "./store";
 
@@ -39,6 +40,11 @@ export function App() {
   useEffect(() => {
     void start();
   }, [start]);
+
+  // The lists' page does this once it has something to show.
+  useEffect(() => {
+    if (screen.kind !== "checking" && screen.kind !== "lists") welcome();
+  }, [screen.kind]);
 
   // An installed phone app has no reload button: retry when the network returns.
   const connecting = screen.kind === "connect";

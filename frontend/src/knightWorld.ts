@@ -56,7 +56,8 @@ function worldOn(renderer: WebGLRenderer, canvas: HTMLCanvasElement, initial: Wo
   let disposed = false;
 
   const fit = () => {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+    // On its way between the bar and the camp (motion.ts) the canvas keeps one size, and its frame cuts it.
+    const [w, h] = canvas.dataset.hold?.split(",").map(Number) ?? [canvas.clientWidth, canvas.clientHeight];
     if (!w || !h) return false;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const size = renderer.getSize(new Vector2());
@@ -99,8 +100,9 @@ function worldOn(renderer: WebGLRenderer, canvas: HTMLCanvasElement, initial: Wo
     // A still frame can't move, so it celebrates with the fire alone.
     const boost = state.still && state.act ? BOOST[state.act === "boss" ? "victory" : "cheer"] : BOOST[pose];
     shown.animate({ t: clock, dt, since: clock - poseAt, fire: state.fire, boost });
-    const angle = 0.18 + (state.still ? 0 : Math.sin((clock * Math.PI * 2) / 22) * 0.12);
-    const distance = 7.4 + (state.still ? 0 : Math.sin((clock * Math.PI * 2) / 30) * 0.25);
+    // From the clock alone: a scene that pauses stays where it was, and goes on from there.
+    const angle = 0.18 + Math.sin((clock * Math.PI * 2) / 22) * 0.12;
+    const distance = 7.4 + Math.sin((clock * Math.PI * 2) / 30) * 0.25;
     camera.position.set(TARGET.x + Math.sin(angle) * distance, 2.15, TARGET.z + Math.cos(angle) * distance);
     camera.lookAt(TARGET);
     if (state.still || clock - shadowsAt >= SHADOW_S) {

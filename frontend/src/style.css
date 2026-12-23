@@ -815,28 +815,34 @@ button.clear-done { align-self: flex-start; }
 .quest-screen { gap: 16px; padding: 12px 20px 24px; }
 .quest-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
+/* Where the hero's scene shows (HeroScene.tsx): one scene, moved from slot to slot. */
+.scene-slot { position: relative; aspect-ratio: 16 / 9; }
+.scene { position: absolute; top: 0; left: 0; z-index: 2; width: 100%; height: 100%; overflow: hidden; border-radius: 22px; }
+
 /* The hero's scene (KnightScene): 16:9, with the three.js canvas or the picture in its place, and over it the
    level's chip and what is celebrated. The same in both themes; the class's sky and glow show while it loads. */
 .knight {
   position: relative;
   container-type: inline-size;
-  aspect-ratio: 16 / 9;
+  height: 100%;
   margin: 0;
   overflow: hidden;
-  border-radius: 22px;
+  border-radius: inherit;
   --camp-sky: #1c1634, #452b45 37%;
   --camp-land: #0d0a13;
   --camp-glow: #8a431c;
   background:
     radial-gradient(ellipse 35% 25% at 52% 76%, var(--camp-glow), transparent),
     linear-gradient(var(--camp-sky), var(--camp-land) 38%);
+  background-position: center;
+  background-size: cover;
 }
 .knight[data-class="mage"] { --camp-sky: #2a1712, #3d2018 22%, #5a2c20 37%; --camp-land: #2c1d2c; --camp-glow: rgb(255 148 54 / 0.5); }
 .knight[data-class="archer"] { --camp-sky: #0f2a30, #1c4248 22%, #3a6a68 37%; --camp-land: #1c1f12; --camp-glow: rgb(255 168 60 / 0.5); }
 .knight[data-class="druid"] { --camp-sky: #8a86c2, #cf8fae 22%, #ffcf96 37%; --camp-land: #5f6a2c; --camp-glow: rgb(255 183 64 / 0.5); }
 .knight[data-class="necromancer"] { --camp-sky: #171434, #3d2c62 22%, #6a4a86 37%; --camp-land: #1c2a30; --camp-glow: rgb(79 232 154 / 0.5); }
 .knight[data-class="monk"] { --camp-sky: #0e1630, #223352 22%, #4f6c8a 37%; --camp-land: #3a4048; --camp-glow: rgb(255 160 80 / 0.5); }
-.knight-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.knight-canvas { transition: opacity 0.35s ease-out; position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .knight-chip {
   position: absolute;
   padding: 8px 14px;
@@ -1193,7 +1199,7 @@ a.encounter-title svg { vertical-align: -1px; }
   .count { min-width: 28px; padding: 3px 10px; font-size: 13px; }
   .action { padding: 6px 12px; }
 
-  .knight { border-radius: 28px; }
+  .scene { border-radius: 28px; }
   .quest-card { gap: 14px; padding: 22px 24px; border-radius: 28px; }
   .card .quest-card-head h2 { font-size: 19px; }
   .quest-title, .boss-title, .tracker-name, .encounter-title { font-size: 16px; }
@@ -1297,7 +1303,7 @@ a.encounter-title svg { vertical-align: -1px; }
 }
 .hud .error { color: #ffb4a6; }
 .hud .progress.xp .progress-fill, .bar-meter > span { background: #e0b458; }
-.hud .knight { border-radius: 20px; }
+.camp .scene { border-radius: 20px; }
 .hud-empty { padding: 22px 26px; }
 .hud-empty b { margin-right: 10px; }
 .camp-toggle { display: flex; flex: none; align-items: center; gap: 6px; height: 48px; margin-left: auto; padding: 0 18px; border: 1px solid var(--outline); border-radius: 999px; font-size: 15px; font-weight: 600; white-space: nowrap; }
@@ -1305,10 +1311,12 @@ a.encounter-title svg { vertical-align: -1px; }
 
 .quest-bar { display: grid; grid-template-columns: 145px minmax(0, 1fr); font-size: 15px; }
 .bar-scene { position: relative; min-height: 160px; }
-.bar-scene .knight { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; background-position: 44% 60%; background-size: cover; }
+.bar-scene .scene-slot { position: absolute; inset: 0; aspect-ratio: auto; }
+.bar-scene .scene { border-radius: 30px 0 0 0; }
+.bar-scene .knight { background-position: 44% 60%; }
 .bar-scene .knight-camp { display: none; } /* the level is beside it */
 .bar-scene .knight-title { max-width: 94%; }
-.bar-scene > button { position: absolute; inset: 0; width: 100%; }
+.bar-scene > button { z-index: 3; position: absolute; inset: 0; width: 100%; }
 .bar-scene > button:focus-visible { outline-offset: -4px; }
 .bar-meter { position: relative; display: block; overflow: hidden; height: 4px; border-radius: 999px; background: var(--track); }
 .bar-meter > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; }
@@ -1365,6 +1373,7 @@ button.bar-pill:hover:not(:disabled) { background: #41364f; }
 @media (min-width: 1100px) {
   .quest-bar { grid-template-columns: 231px minmax(0, 1fr); }
   .bar-scene { grid-row: 1 / 3; }
+  .bar-scene .scene { border-radius: 30px 0 0 30px; }
   .bar-top { flex-wrap: nowrap; }
   .bar-quests { flex: 1 1 0; order: 0; }
   .bar-more { flex-wrap: nowrap; grid-column: 2; gap: 12px; padding: 11px 14px 12px 22px; }
@@ -1388,7 +1397,7 @@ button.bar-pill:hover:not(:disabled) { background: #41364f; }
 @media (min-width: 700px) and (max-width: 1099px) {
   .camp .character-sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px 20px; }
   .camp .character-sheet > * { grid-column: 2; }
-  .camp .character-sheet > .knight { grid-row: 1 / span 6; grid-column: 1; }
+  .camp .character-sheet > .scene-slot { grid-row: 1 / span 6; grid-column: 1; }
   .camp .character-sheet > .areas, .camp .character-sheet > .fold, .camp .character-sheet > .sheet-part, .camp .character-sheet > .quest-form { grid-column: 1 / -1; }
   .camp .areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 22px; }
 }
@@ -1436,3 +1445,34 @@ button.bar-pill:hover:not(:disabled) { background: #41364f; }
   .tabbar button { font-size: 13px; }
   .tabbar .tab-quest { flex-basis: 68px; height: 68px; }
 }
+
+/* ---------- Movement ---------- */
+
+/* motion.ts moves the Quest and the windows; here is what goes with it. While the Quest folds, the old panel
+   (.hud-ghost) is behind the bar and gets shorter, and the panel's own ground is out of its way. */
+.hud { position: relative; z-index: 4; }
+.hud-ghost { position: absolute; top: 0; right: 0; left: 0; z-index: 1; overflow: hidden; border-radius: 30px; pointer-events: none; }
+.hud.folding { overflow: visible; background: none; }
+.hud.folding > .hud-ghost { z-index: 0; background: #1b1526; }
+.hud.folding > :not(.hud-ghost) { position: relative; z-index: 1; }
+
+/* A change of screen, list or view (motion.ts, turn): what was there fades over the new, and the chosen tab's ground
+   (.thumb) slides to it. Everything else, the hero above all, is left alone. */
+.content { position: relative; }
+.turn-ghost { position: absolute; z-index: 3; overflow: clip; overflow-clip-margin: 40px; pointer-events: none; }
+.list-tabs nav, .views, .tabbar nav { position: relative; isolation: isolate; }
+.thumb { position: absolute; z-index: -1; border-radius: 999px; background: var(--raised); box-shadow: var(--shadow-sm); }
+.tabbar .thumb { background: var(--primary); box-shadow: none; }
+.pill, .tabbar button { transition: color 200ms ease-out, scale 160ms ease-out; }
+.sliding > :is([aria-current="page"], [aria-pressed="true"]):not(.tab-quest) { background: none !important; box-shadow: none !important; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu-items { transform-origin: 100% 0; animation: menu-in 170ms cubic-bezier(0.2, 0, 0, 1); }
+  .lists-menu { transform-origin: 0 0; }
+  .fold-body, .hud .quest-form, .add-extras { animation: fold-in 240ms cubic-bezier(0.2, 0, 0, 1); }
+  .fold-head svg { transition: transform 240ms cubic-bezier(0.2, 0, 0, 1); }
+  .camp-toggle, .bar-pill { transition: background-color 120ms ease-out, scale 160ms ease-out; }
+  .camp-toggle:active, .bar-pill:active, .tabbar button:active, .pill:active { scale: 0.96; }
+}
+@keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(0.95); } }
+@keyframes fold-in { from { opacity: 0; transform: translateY(-8px); } }

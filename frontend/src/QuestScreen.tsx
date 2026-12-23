@@ -18,8 +18,7 @@ import { useCut } from "./cut";
 import { DayPanel } from "./DayPanel";
 import { Encounters } from "./Encounters";
 import type { HeroClass } from "./gameRules";
-import { heroClass } from "./heroClasses";
-import { KnightScene } from "./KnightScene";
+import { SceneSlot } from "./HeroScene";
 import { StatusLine } from "./StatusLine";
 import { TrackerForm } from "./TrackerForm";
 import { TrackerRow } from "./TrackerRow";
@@ -29,14 +28,13 @@ import { useWide } from "./useWide";
 
 const TRACKERS = 4; // shown at first, wide
 
-// covered: a dialog is over the page. boss: the one to open with (from the bar). joined: the class just chosen,
-// celebrated on the scene until onJoined.
+// host: the hero's scene (HeroScene.tsx). boss: the one to open with (from the bar). joined: the class just chosen.
 type Props = {
-  game: Game | undefined; lists: TaskList[]; local: Local; enqueue: Enqueue; covered: boolean; boss?: string; joined?: HeroClass;
-  onJoined?: () => void; onFocus: (taskId: string) => void; onFold?: () => void;
+  game: Game | undefined; lists: TaskList[]; local: Local; enqueue: Enqueue; host: HTMLElement; boss?: string; joined?: HeroClass;
+  onFocus: (taskId: string) => void; onFold?: () => void;
 };
 
-export function QuestScreen({ game, lists, local, enqueue, covered, boss: first, joined, onJoined, onFocus, onFold }: Props) {
+export function QuestScreen({ game, lists, local, enqueue, host, boss: first, joined, onFocus, onFold }: Props) {
   const wide = useWide();
   const [opened, setOpened] = useState<string | null>(first ?? null); // the boss whose steps show
   const cut = useCut();
@@ -72,8 +70,7 @@ export function QuestScreen({ game, lists, local, enqueue, covered, boss: first,
   const areaOf = (id: string | null) => game.areas.find((a) => a.id === id);
   const trackers = cut("trackers", game.trackers.filter((t) => !t.archived), (t) => t.id, wide ? TRACKERS : Infinity);
 
-  const cls = heroClass(game);
-  const knight = <KnightScene key={cls} game={game} cls={cls} covered={covered} joined={joined} onJoined={onJoined} />;
+  const knight = <SceneSlot host={host} />;
   const makeButton = (what: "boss" | "tracker") => making !== what && (
     <button type="button" className="action" disabled={!online} title={online ? undefined : "Needs a connection"} aria-label={`new ${what}`}
             onClick={() => setMaking(what)}>

@@ -12,7 +12,8 @@
 // - A celebration waits until at least half the scene is in view and no dialog is over it, and is written to
 //   localStorage taskly.questSeen once it has played; cut short, it plays again from its start.
 // - calm (the folded Quest bar's, always at the top of the page): it moves at half the frames, but for
-//   celebrations, and loads once the page is idle; the class's picture shows until the scene is there.
+//   celebrations, and loads once the page is idle. The class's picture shows until the scene is there, which
+//   fades in over it.
 // - joined: the class just chosen. It plays first, in view or not and without counting as seen, and ends with
 //   onJoined(); until the game's copy has that class (the sync can fail) it waits, and holds up nothing.
 import { Swords } from "lucide-react";
@@ -178,8 +179,8 @@ export function KnightScene({ game, cls, covered, calm = false, joined, onJoined
   const label = `The ${cls} ${HERO[cls].place}. ${camp}`;
   return (
     <figure className={`knight${playing ? " celebrating" : ""}`} ref={frameRef} data-slot="knight" data-class={cls}
-            style={calm && !ready ? { backgroundImage: `url(${HERO[cls].still})` } : undefined}>
-      {!failed ? <canvas ref={canvasRef} className="knight-canvas" role="img" aria-label={label} />
+            style={!failed ? { backgroundImage: `url(${HERO[cls].still})` } : undefined}>
+      {!failed ? <canvas ref={canvasRef} className="knight-canvas" style={ready ? undefined : { opacity: 0 }} role="img" aria-label={label} />
         : cls === "knight" ? <CampDrawing level={level} label={label} />
         : <img className="knight-canvas" src={HERO[cls].still} alt={label} />}
       <figcaption className="knight-chip knight-camp">{camp}</figcaption>
