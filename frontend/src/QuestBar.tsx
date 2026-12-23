@@ -1,5 +1,5 @@
-// The Quest, folded: the wide layout's bar over the tasks, with a bit of everything. The hero (a still picture that
-// moves only to celebrate), the level, the day's quests to tick, each area's level, the first boss with its HP and
+// The Quest, folded: the wide layout's bar over the tasks, with a bit of everything. The hero at the
+// fire, the level, the day's quests to tick, each area's level, the first boss with its HP and
 // the first trackers to add to; "+2" says there's more. All of it is in the camp (QuestScreen.tsx), which "Open camp",
 // the picture and every "+2" open.
 import { Check, ChevronDown, Plus, Skull, Undo2 } from "lucide-react";

@@ -11,8 +11,8 @@
 //   knight, a still of level 1 for the others.
 // - A celebration waits until at least half the scene is in view and no dialog is over it, and is written to
 //   localStorage taskly.questSeen once it has played; cut short, it plays again from its start.
-// - calm (the folded Quest bar's, always at the top of the page): a still frame too, but for celebrations; the
-//   class's picture shows until the scene is there.
+// - calm (the folded Quest bar's, always at the top of the page): it moves at half the frames, but for
+//   celebrations, and loads once the page is idle; the class's picture shows until the scene is there.
 // - joined: the class just chosen. It plays first, in view or not and without counting as seen, and ends with
 //   onJoined(); until the game's copy has that class (the sync can fail) it waits, and holds up nothing.
 import { Swords } from "lucide-react";
@@ -74,7 +74,7 @@ export function KnightScene({ game, cls, covered, calm = false, joined, onJoined
   const streak = Math.max(game.streak.streak, game.day.cleared ? 1 : 0);
   const state: WorldState = {
     level, fire: fireSize(level, streak, game.streak.best, bossFellToday(game)),
-    act: playing ? (playing.kind === "boss" ? "boss" : "day") : null, event: playing?.event, still: reduced || !pageVisible || !onScreen || (calm && !playing),
+    act: playing ? (playing.kind === "boss" ? "boss" : "day") : null, event: playing?.event, still: reduced || !pageVisible || !onScreen, calm: calm && !playing,
   };
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -120,7 +120,7 @@ export function KnightScene({ game, cls, covered, calm = false, joined, onJoined
   // Tell the world what changed. A new event plays from its start, over one still playing.
   useEffect(() => {
     if (ready) worldRef.current?.update(stateRef.current);
-  }, [ready, state.level, state.fire, state.act, state.event, state.still]);
+  }, [ready, state.level, state.fire, state.act, state.event, state.still, state.calm]);
 
   // Pause while the page is hidden.
   useEffect(() => {

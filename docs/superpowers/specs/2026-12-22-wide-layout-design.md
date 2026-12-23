@@ -12,8 +12,8 @@ show one (list, board), a tool (the timer) and the game, which was out of sight 
 - **Header:** Today and the lists are the tabs, as many as fit; the rest are in "All lists", with how many tasks are
   open, and "New list". Under 1100px they have a row of their own, which scrolls away. Then the timer, search, and the
   avatar, which opens the menu (light/dark moved in there).
-- **The Quest bar**, under the header on every list, dark in both themes. Folded: the hero (a still picture that moves
-  only to celebrate), the level, the day's quests to tick, each area's level, the first boss's HP and the first trackers
+- **The Quest bar**, under the header on every list, dark in both themes. Folded: the hero (moving, as in the camp,
+  at half the frames), the level, the day's quests to tick, each area's level, the first boss's HP and the first trackers
   to add to, with "+2" for the rest. "Open camp" opens the whole Quest in place, three columns (two under 1100px), and
   "Fold" closes it; the device remembers. A boss opens where it is, with its steps.
 - **The tasks**, under a row that stays at the top: the name, the list's settings and "Due today", the add bar, and
