@@ -252,6 +252,7 @@ and the page shows the changes on its next sync.
 
 | Tool | Does |
 |---|---|
+| `read_skill` | Reads one of Taskly's skills (below) |
 | `list_lists` | Your lists: name, owner, members, and how many tasks are open (in progress included), in progress, and done |
 | `list_tasks` | The open tasks of one list (by name or id) or of every list, starred first, then soonest due, then the rest oldest first, each with its `status`, `notes`, `due_date`, any `due_time` (in `due_zone`), `repeat`, `starred` and `checklist`; `include_done` adds the finished ones |
 | `create_list` | Makes a list you own |
@@ -306,6 +307,13 @@ registration), and Gemini's sign-in addresses are allowed. As of October 2026 it
 been tried: the Gemini app's "Custom apps" is US-only and its OAuth sign-in was
 reported to fail on Google's side, and Gemini CLI no longer accepts Google AI Pro/Ultra
 subscriptions. If you try it, add `https://<site>/mcp` the same way and note here what happened.
+
+**Skills.** Connecting Taskly also brings its skills, instructions Claude follows for a kind of request:
+`game-master` (the morning brief, the evening debrief, the weekly check-in), `make-a-pallet` (turns something open or
+overwhelming into one thing with an end) and `upgrade-me` (makes a task or habit you avoid easier to start). Apps that
+support [Skills over MCP](https://claude.com/docs/connectors/building/skills) list them as skills; the others read them
+with the `read_skill` tool. The chat inside Taskly uses the same ones. They are the files in `taskly/skills/`: to add
+one, make `taskly/skills/<name>/SKILL.md`. The repository is public, so nothing personal goes in them.
 
 **Disconnecting.** Remove the connector in Claude. That doesn't tell Taskly, so to cut
 off every agent you connected, change your password on the page, or on the VM run
@@ -374,6 +382,35 @@ differs from what it last sent, and deletes the events of tasks that are gone, u
 longer synced. A failing connection waits longer each time (up to an hour); one whose access was taken
 back waits for a new sign-in, and the list's settings say so. `python -m taskly.calendar_sync sync` runs
 one pass by hand.
+
+## The chat
+
+The sparkles in the header open a small chat with Claude about your own tasks: a morning brief, planning or
+closing the day, breaking something big into steps, adding and moving tasks. It runs on **your own Claude API
+key**, so each person pays for their own (with Haiku, the default, usually well under a cent a message; the
+chat's settings show about how much this month).
+
+**Using it.** Make a key at [platform.claude.com](https://platform.claude.com/settings/keys) and add a little credit
+there (a Claude subscription doesn't cover API use), then paste it into the chat. In its settings (the gear) you
+pick the model, Haiku or Sonnet, tick the lists whose notes Claude may read (none at first), and replace or remove the
+key.
+
+- **Claude asks before it changes anything.** Each change shows as a card saying what it would do, and happens only
+  after your yes.
+- **It sees only the lists you own**, never the ones other people share with you, nor quests and bosses made from
+  them. A day with an open quest from such a list has to be closed on the Quest.
+- It can't delete or rename lists, change the game's settings, search the web, or see your email or calendar.
+- The conversation is kept only in the open page. A person can send 100 messages a day.
+
+**Setting it up (once).** Off until this is in `.env` on the VM (`~/taskly/.env`), then `docker compose up -d`
+in `~/taskly`:
+
+```
+AI_KEYS_KEY=<the output of: docker compose exec app python -m taskly.ai new-key>
+```
+
+It encrypts everyone's API keys, so the database and its backups alone can't use them. Keep it: with a new one
+everyone has to add their key again.
 
 ## Quest (a daily-quest game over your tasks)
 
@@ -533,7 +570,7 @@ frame, and if WebGL isn't available a plain picture takes its place.
 ```
 taskly/
   main.py       create_app(): runs the migrations, adds the routes, serves the built page
-  settings.py   Settings (DB_PATH, STATIC_DIR, API_DOCS, GOOGLE_*), read from the environment and .env
+  settings.py   Settings (DB_PATH, STATIC_DIR, API_DOCS, GOOGLE_*, AI_KEYS_KEY), read from the environment and .env
   db.py         the SQLite connection and the schema migrations
   routes.py     the HTTP endpoints
   oauth.py      AI agents' sign-in: the queries (clients, codes, grants, tokens) and the allowed redirect addresses
@@ -542,6 +579,10 @@ taskly/
   gcal.py       Google's side of Google Calendar: sign-in (PKCE), tokens, the Calendar API calls
   calendar_sync.py   Google Calendar: the stored connection (token encrypted), each list's calendar, and the sync pass the app runs in the background
   google_routes.py   /api/google: connect, the callback, disconnect, each list's calendar
+  ai.py         the chat's Claude account: each person's API key (encrypted), the models' prices and what was used
+  ai_chat.py    the chat: what Claude may see and do, the changes to approve, and the talk with Claude
+  ai_routes.py  /api/ai: the key, the choices, the messages
+  skills/, skill_library.py   the skills agents and the chat use, and how /mcp offers them
   mcp_server.py /mcp: the MCP tools, and the guard that checks the bearer token
   deps.py       the per-request database connection
   auth.py       the session cookie, the login check, the throttle, the cross-site guard
@@ -572,6 +613,7 @@ frontend/
     TodayScreen.tsx, today.ts   the Today screen: from every list, what's starred (whatever its date), overdue, due today and in progress, then what was done today; its add bar adds a task due today to the list picked there
     ListScreen.tsx, TaskItem.tsx, NewList.tsx, ListSettings.tsx   the List screen: the picker, the "Due today" filter, the add bar, the tasks (each with its star), new list, members and rename/delete
     CalendarSettings.tsx, googleCalendar.ts   a list's Google Calendar, in its settings: connect, the calendar, the notes, disconnect
+    ChatPanel.tsx, useChat.ts, chat.ts   the chat: its window and settings, the conversation, and what is shown of it
     DuePicker.tsx, due.ts   a task's due date and time: the picker under a task (Today, Tomorrow, any day, none; a time if you like; how it repeats), and the chips' labels (today, tomorrow, overdue) and the filter, by the device's date and time zone
     TaskNotes.tsx, notes.ts   a task's notes: the text with its web addresses as links, and the editor under a task
     TaskChecklist.tsx, checklist.ts, checklist.cases.json   a task's checklist: the progress bar (List, Today, Board), the editor under a task (tick, rename, remove, add steps) and in the Board's dialog (click a card), and how a tick moves the task (the cases are the server's test cases too)
@@ -609,7 +651,7 @@ docs/
 One SQLite file: `/data/taskly.db` in the container, which is
 `~/taskly/data/taskly.db` on the VM. Deploys back it up and apply new migrations to it, but never replace it.
 
-![The tables in taskly.db at schema 18: users, sessions, lists, list_members and tasks, for AI agents oauth_clients, oauth_codes, oauth_grants and oauth_tokens, for the Quest game_profiles, areas, days, day_quests, bosses, trackers, tracker_logs, encounters and xp_ledger, for Google Calendar google_accounts, google_states, list_calendars, calendar_events and google_revocations, and for reminders push_subscriptions, reminder_settings, reminders_sent and server_keys, and the columns that point from one to another](docs/data-model.svg)
+![The tables in taskly.db at schema 21: users, sessions, lists, list_members and tasks, for AI agents oauth_clients, oauth_codes, oauth_grants and oauth_tokens, for the Quest game_profiles, areas, days, day_quests, bosses, trackers, tracker_logs, encounters and xp_ledger, for Google Calendar google_accounts, google_states, list_calendars, calendar_events, calendar_syncs and google_revocations, for reminders push_subscriptions, reminder_settings, reminders_sent and server_keys, and for the chat ai_accounts and ai_usage, and the columns that point from one to another](docs/data-model.svg)
 
 [`docs/data-model.html`](docs/data-model.html) is the same diagram, interactive (open it
 from a clone in a browser): select a table, column or line for its rules and the code that
