@@ -5,6 +5,7 @@
 //   start, over one still playing, and the hero sits down again at its end.
 // - still: one frame and no loop (reduced motion, the page hidden, the scene off screen). A celebration cut
 //   short that way plays from its start when the loop is back.
+// - calm: about 30 frames a second instead of the screen's, for a scene that is always there (the folded bar).
 // - dispose() frees every geometry, material and texture, then the renderer and its context.
 import {
   ACESFilmicToneMapping, type BufferGeometry, type InstancedMesh, type Light, type Material, type Mesh, type Object3D, PCFShadowMap,
@@ -14,13 +15,14 @@ import { BOSS_RISE_MS, CELEBRATION_MS } from "./celebrations";
 import type { BuildScene, Pose } from "./classScene";
 import type { Fire } from "./gameRules";
 
-export type WorldState = { level: number; fire: Fire; act: "day" | "boss" | null; event?: string; still: boolean };
+export type WorldState = { level: number; fire: Fire; act: "day" | "boss" | null; event?: string; still: boolean; calm?: boolean };
 export type World = { update(state: WorldState): void; dispose(): void };
 
 const BOOST: Record<Pose, number> = { rest: 1, cheer: 1.15, stand: 1, victory: 1.4 };
 const TARGET = new Vector3(-0.25, 1.05, 0);
 // The fire barely moves its light, so its shadows (six faces of a cube) are redrawn about 20 times a second only.
 const SHADOW_S = 0.045; // every third frame at 60 Hz
+const CALM_MS = 30; // every second frame at 60 Hz
 
 export function createWorld(canvas: HTMLCanvasElement, initial: WorldState, build: BuildScene): World {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" }); // throws without WebGL
@@ -109,6 +111,7 @@ function worldOn(renderer: WebGLRenderer, canvas: HTMLCanvasElement, initial: Wo
   };
 
   const frame = (now: number) => {
+    if (state.calm && last !== undefined && now - last < CALM_MS) return;
     const dt = last === undefined ? 0 : Math.min((now - last) / 1000, 0.1);
     last = now;
     clock += dt;
