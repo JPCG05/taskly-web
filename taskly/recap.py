@@ -135,7 +135,7 @@ def recap(conn: sqlite3.Connection, user_id: int, today: str, week: str | None =
 
     # An open today isn't a miss yet.
     judged = [d for d in days if d["planned"] and (d["cleared"] or d["closed"] or d["day"] < today)]
-    count = prof["daily_quest_count"]
+    count, judged_cleared = prof["daily_quest_count"], sum(d["cleared"] for d in judged)
     streak = game._streak(conn, user_id, settings, min(today, end))
     props = game_rules.props(hero["level"], hero["class"])
     return {
@@ -150,8 +150,8 @@ def recap(conn: sqlite3.Connection, user_id: int, today: str, week: str | None =
             (user_id, start, end)).fetchone()[0],
         "new_props": props[len(game_rules.props(hero["level_before"], hero["class"])):],
         "streak": streak,
-        "suggestion": {"now": count, "daily_quest_count": game_rules.quest_count_after(
-            count, sum(d["cleared"] for d in judged), len(judged))},
+        "suggestion": {"now": count, "daily_quest_count": game_rules.quest_count_after(count, judged_cleared, len(judged)),
+                       "cleared": judged_cleared, "planned": len(judged)},
         "knight": {"class": hero["class"], "chapter": game_rules.chapter(hero["level"], hero["class"]), "props": props,
                    "fire": game_rules.fire_size(hero["level"], streak["streak"], streak["best"], False)},
     }

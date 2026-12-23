@@ -36,7 +36,7 @@ const UNITS: Record<Tracker["unit"], [string, string] | null> = {
   count: null, yesno: null, minutes: ["min", "min"], reps: ["rep", "reps"], pages: ["page", "pages"],
 };
 
-function amount(n: number, unit: Tracker["unit"]): string {
+export function amount(n: number, unit: Tracker["unit"]): string {
   const words = UNITS[unit];
   return words ? `${n} ${n === 1 ? words[0] : words[1]}` : `${n}`;
 }

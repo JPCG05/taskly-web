@@ -39,7 +39,7 @@ def test_an_empty_week_has_seven_dark_days_and_nothing_else(conn, uid):
     assert (week["week"], week["start"], week["end"]) == (WEEK, "2026-12-14", SUN)
     assert [d["light"] for d in week["days"]] == ["off"] * 7
     assert (week["xp"], week["areas"], week["bosses"], week["trackers"], week["new_props"]) == (0, [], [], [], [])
-    assert week["suggestion"] == {"now": 3, "daily_quest_count": 3}
+    assert week["suggestion"] == {"now": 3, "daily_quest_count": 3, "cleared": 0, "planned": 0}
     assert recap.weeks(conn, uid, SUN) == []
 
 
@@ -63,14 +63,14 @@ def test_the_days_the_areas_and_the_levels(conn, uid, home):
     assert [(a["name"], a["xp"], a["quests_done"]) for a in week["areas"]] == [("Work", 10, 2), ("Body", 0, 1)]
     # 15 XP before, 50 after: level 2 costs 30; what came after the week doesn't count.
     assert (week["hero"]["level_before"], week["hero"]["level"], week["hero"]["into"]) == (1, 2, 20)
-    assert week["suggestion"] == {"now": 3, "daily_quest_count": 2}  # 2 of 4 cleared
+    assert week["suggestion"] == {"now": 3, "daily_quest_count": 2, "cleared": 2, "planned": 4}  # 2 of 4 cleared
 
 
 def test_an_open_today_is_not_held_against_the_week(conn, uid, home):
     for day in ("2026-12-17", "2026-12-18", "2026-12-19"):
         quest(conn, uid, home, day, day, done=True)
     quest(conn, uid, home, SUN, "Still open")
-    assert recap.recap(conn, uid, SUN)["suggestion"] == {"now": 3, "daily_quest_count": 4}
+    assert recap.recap(conn, uid, SUN)["suggestion"] == {"now": 3, "daily_quest_count": 4, "cleared": 3, "planned": 3}
 
 
 def test_a_boss_that_fell_and_not_one_that_got_away(conn, uid, home):

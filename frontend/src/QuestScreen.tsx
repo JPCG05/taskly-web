@@ -7,7 +7,7 @@
 // Everything can be made and changed here, so it's playable without an agent: with no areas yet it opens
 // with a card to pick the first ones.
 import { ChevronUp, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Game, Task, TaskList } from "./api";
 import { NewArea } from "./AreasEditor";
 import { BossCard } from "./BossCard";
@@ -28,13 +28,13 @@ import { useWide } from "./useWide";
 
 const TRACKERS = 4; // shown at first, wide
 
-// host: the hero's scene (HeroScene.tsx). boss: the one to open with (from the bar). joined: the class just chosen.
+// notice: over everything else, the recap's strip. host: the hero's scene (HeroScene.tsx). boss: the one to open with (from the bar). joined: the class just chosen.
 type Props = {
   game: Game | undefined; lists: TaskList[]; local: Local; enqueue: Enqueue; host: HTMLElement; boss?: string; joined?: HeroClass;
-  onFocus: (taskId: string) => void; onFold?: () => void;
+  notice?: ReactNode; onFocus: (taskId: string) => void; onFold?: () => void;
 };
 
-export function QuestScreen({ game, lists, local, enqueue, host, boss: first, joined, onFocus, onFold }: Props) {
+export function QuestScreen({ game, lists, local, enqueue, host, boss: first, joined, notice, onFocus, onFold }: Props) {
   const wide = useWide();
   const [opened, setOpened] = useState<string | null>(first ?? null); // the boss whose steps show
   const cut = useCut();
@@ -149,6 +149,7 @@ export function QuestScreen({ game, lists, local, enqueue, host, boss: first, jo
   return (
     <div className="screen quest-screen">
       <h1 className="visually-hidden" ref={heading} tabIndex={-1}>Quest</h1>
+      {notice}
       {knight}
       {start}
       {day}
