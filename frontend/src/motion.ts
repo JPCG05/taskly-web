@@ -12,6 +12,19 @@ export function canMove(): boolean {
   return typeof document !== "undefined" && "animate" in Element.prototype && !matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+// A picture of what leaves: a copy without its ids and names, showing what its fields showed.
+function copyOf(of: HTMLElement): HTMLElement {
+  const copy = of.cloneNode(true) as HTMLElement;
+  const picked = of.querySelectorAll("select");
+  copy.querySelectorAll("select").forEach((select, i) => (select.value = picked[i].value));
+  for (const scene of copy.querySelectorAll(".scene")) scene.remove();
+  for (const named of copy.querySelectorAll("[id], [name]")) {
+    named.removeAttribute("id");
+    named.removeAttribute("name");
+  }
+  return copy;
+}
+
 // ---------- The Quest: the bar and the camp ----------
 
 type Seen = { top: number; height: number; work: number; scene?: DOMRect; corners: string; shown: number };
@@ -52,9 +65,7 @@ export function morphQuest(hud: HTMLElement | null, update: () => void): void {
   ghost.inert = true;
   ghost.setAttribute("aria-hidden", "true");
   const old = document.createElement("div");
-  for (const child of hud.children) if (!child.classList.contains("hud-ghost")) old.append(child.cloneNode(true));
-  for (const scene of old.querySelectorAll(".scene")) scene.remove();
-  for (const named of old.querySelectorAll("[id]")) named.removeAttribute("id");
+  for (const child of hud.children) if (!child.classList.contains("hud-ghost")) old.append(copyOf(child as HTMLElement));
   ghost.append(old);
   running?.stop();
 
@@ -122,21 +133,81 @@ export function morphQuest(hud: HTMLElement | null, update: () => void): void {
 
 // ---------- Screens, lists and views ----------
 
-// The page's part that changes slides a little, the way the tabs go (1: to the right, -1, or 0 for no direction),
-// while the header, the Quest and the tabs stay still (style.css, "Movement").
+const PAGE = ".work, .content > .screen";
+const TABS = ".list-tabs nav, .views, .tabbar nav";
+const chosen = (tabs: Element) => tabs.querySelector<HTMLElement>(':scope > :is([aria-current="page"], [aria-pressed="true"]):not(.tab-quest)');
+let turning: (() => void) | undefined;
+
+// The page's part that changes slides a little, the way the tabs go (1: to the right, -1; 0, another view of the same
+// tasks, only fades under its row), and the chosen tab's pill slides to its new place. Only those parts are touched:
+// a View Transition would stop and photograph the whole page, and the hero with it.
 export function turn(way: number, update: () => void): void {
-  if (!canMove() || !document.startViewTransition) return update();
-  const root = document.documentElement;
-  root.dataset.turn = String(Math.sign(way));
-  const moving = document.startViewTransition(() => flushSync(update));
-  latest = moving;
-  moving.ready.catch(() => {}); // skipped by the next one
-  const done = () => {
-    if (latest === moving) delete root.dataset.turn;
+  const old = document.querySelector<HTMLElement>(PAGE);
+  if (!old || !canMove()) return update();
+  const from = old.getBoundingClientRect();
+  const { opacity, transform } = getComputedStyle(old);
+  const pills = new Map(Array.from(document.querySelectorAll(TABS), (tabs) => [tabs, (tabs.querySelector(":scope > .thumb") ?? chosen(tabs))?.getBoundingClientRect()]));
+  const scene = old.querySelector(".scene-slot > .scene");
+  const ghost = document.createElement("div");
+  ghost.className = "turn-ghost";
+  ghost.inert = true;
+  ghost.setAttribute("aria-hidden", "true");
+  const copy = copyOf(old);
+  ghost.append(copy);
+  turning?.();
+
+  flushSync(update);
+
+  const page = document.querySelector<HTMLElement>(PAGE);
+  const content = page?.parentElement;
+  if (!page || !content) return;
+  const all: Animation[] = [];
+  const play = (el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) => all.push(el.animate(frames, options));
+
+  // What was there, where it was, no lower than the screen (or it would lengthen the page). The hero leaves with the
+  // phone's Quest tab, still moving.
+  const base = content.getBoundingClientRect();
+  Object.assign(ghost.style, {
+    top: `${from.top - base.top}px`, left: `${from.left - base.left}px`, width: `${from.width}px`,
+    height: `${Math.max(0, Math.min(from.height, innerHeight - from.top))}px`,
+  });
+  if (scene && !scene.isConnected) copy.querySelector(".scene-slot")?.append(scene);
+  if (way === 0) copy.querySelector<HTMLElement>(".work-bar")?.style.setProperty("visibility", "hidden");
+  content.append(ghost);
+  const side = Math.sign(way);
+  play(copy, [{ opacity, transform }, { opacity: 0, transform: `translateX(${side * -14}px)` }], { duration: 120, easing: "ease-in", fill: "both" });
+  const comes = way === 0 ? Array.from(page.children).filter((part) => !part.matches(".work-bar")) : [page];
+  for (const part of comes) {
+    play(part, [{ opacity: 0, transform: `translateX(${side * 28}px)` }, { opacity: 1, transform: "none" }], { duration: 300, delay: 70, easing: EASE, fill: "backwards" });
+  }
+
+  const thumbs: HTMLElement[] = [];
+  for (const [tabs, a] of pills) {
+    const b = chosen(tabs)?.getBoundingClientRect();
+    if (!a || !b || !tabs.isConnected || (a.left === b.left && a.width === b.width)) continue;
+    const box = tabs.getBoundingClientRect();
+    const thumb = document.createElement("span");
+    thumb.className = "thumb";
+    thumb.setAttribute("aria-hidden", "true");
+    Object.assign(thumb.style, { top: `${b.top - box.top}px`, left: `${b.left - box.left}px`, width: `${b.width}px`, height: `${b.height}px` });
+    tabs.append(thumb);
+    tabs.classList.add("sliding");
+    thumbs.push(thumb);
+    play(thumb, [{ transform: `translateX(${a.left - b.left}px)`, width: `${a.width}px` }, { transform: "none", width: `${b.width}px` }], { duration: 300, easing: EASE });
+  }
+
+  const stop = () => {
+    for (const animation of all) animation.cancel();
+    ghost.remove();
+    for (const thumb of thumbs) {
+      thumb.parentElement?.classList.remove("sliding");
+      thumb.remove();
+    }
+    if (turning === stop) turning = undefined;
   };
-  moving.finished.then(done, done);
+  turning = stop;
+  Promise.all(all.map((animation) => animation.finished)).then(stop, () => {});
 }
-let latest: ViewTransition | undefined;
 
 // ---------- Windows ----------
 
