@@ -7,9 +7,9 @@ import { api, type Me } from "./api";
 import { Blobs, Wordmark } from "./Chrome";
 import { forgetDevice, store, sync } from "./device";
 import { ListsPage } from "./ListsPage";
-import { welcome } from "./motion";
 import { Login } from "./Login";
 import { isLoggedOut } from "./messages";
+import { welcome } from "./motion";
 import { forget as forgetPush } from "./push";
 import { prepareForUser } from "./store";
 

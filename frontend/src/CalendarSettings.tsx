@@ -1,11 +1,11 @@
 // The Google Calendar window, from the header's menu: connect, then which of your own calendars each of your
 // lists goes to (or none), whether its notes go too, and disconnect. Online only, like the rest of the
 // settings. The page never holds a Google token. Coming back from Google's sign-in (/?google=...) opens it.
-import { closeWindow, openWindow } from "./motion";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { ApiError } from "./api";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleStatus, returnMessage, type GoogleStatus } from "./googleCalendar";
+import { closeWindow, openWindow } from "./motion";
 
 type Note = { text: string; error: boolean } | null;
 

@@ -4,12 +4,12 @@
 // checklist.ts), click a step to rename it (Enter or leaving the field saves, Escape cancels), × removes
 // it, and the field at the bottom adds one (Enter adds and stays, for typing several in a row; it takes
 // the focus only while there are no steps, so opening a checklist to tick doesn't pop up a phone's keyboard).
-import { closeWindow, openWindow } from "./motion";
 import { Check, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { ChecklistItem, Task } from "./api";
 import { CHECKLIST_MAX, ITEM_MAX, progress } from "./checklist";
 import type { DraftStep } from "./draft";
+import { closeWindow, openWindow } from "./motion";
 import { checkChange, stage } from "./stages";
 import { NotesText } from "./TaskNotes";
 import type { Enqueue } from "./useLocal";
