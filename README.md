@@ -75,7 +75,8 @@ each test gets its own database, so your local data is untouched) and
 | `POST /api/tasks` | `{"id": "<uuid>", "list_id": "<uuid>", "title": "Milk"}`, optionally `"notes": "The oat one"` and `"due_date": "2026-10-17"`, and with it `"due_time": "15:00", "due_zone": "America/New_York"` and `"repeat": "FREQ=WEEKLY;BYDAY=MO"`, and `"starred": true`, and `"checklist": [{"id": "<uuid>", "text": "Chapter 1"}]` | 201 and the task. The same `id` again in the same list: 200 and the stored task (a safe retry). The same `id` in another list: 409 |
 | `PATCH /api/tasks/{id}` | Any of `{"title", "status", "done", "due_date", "notes", "repeat", "starred", "checklist", "check"}`, and with `due_date` its `"due_time"` and `"due_zone"`; finishing a repeating task, `"next_id"` and `"finished_on"` | The task. `status` is `"new"`, `"progress"` or `"done"` (anything else: 422). `done: true` is status done; `done: false` reopens a done task as new and leaves one in progress alone. `status` wins if both are sent. Finishing records you as `done_by`; any other status clears it. `due_date` replaces the due date as a whole: its time too, so a `due_date` without `due_time` has no time, and `due_date: null` removes it; left out, it all stays. `due_time` and `due_zone` come together, only with `due_date` (422 otherwise). `notes` replaces the notes; `null` or `""` removes them; left out, they stay. `repeat` replaces the rule (it needs a due date, else 422), `null` or `""` stops it, and removing the due date does too; a `due_date` alone moves a rule taken from the old date (every week on its weekday) with it. Finishing a repeating task makes the next one, which takes the rule over; `next_id` is its id (made by the page; another task's: 409, and nothing changes) and `finished_on` the day it was finished there; left out, a new id and today in the task's zone, else UTC's. `starred` is `true` or `false`; `null` or left out, it stays. `checklist` replaces the steps (`null` or `[]` removes them; left out, they stay) and never moves the status. `check: {"id", "done"}` ticks or unticks one step (404 if it's gone, and nothing changes) and moves the task as the board would, unless `status` or `done` is sent too: the first tick on a new task starts it, the last one finishes it (with `next_id` and `finished_on` for a repeating one), and unticking a finished task's complete checklist reopens it (in progress, or new if nothing is ticked) |
 | `DELETE /api/tasks/{id}` | | 204 |
-| `GET /api/game?today=2026-12-10` | | The Quest for that day, `today` being the device's date (left out: today in the game's time zone, else UTC's): `{"today", "time_zone", "daily_quest_count", "settings", "hero", "classes", "areas", "compound", "streak", "day", "waiting", "bosses", "trophies", "overdue_bosses", "trackers", "encounters", "feedback", "rewards", "recent_days", "knight"}`. `hero` is the level and XP of the class you are now; `classes` has every class, in order, each `{"class", "xp", "level", "into", "need", "roman"}`. `failed_bosses` remains as an alias for older pages. It first settles the game up to that day: open days before its yesterday close, and what they left undecided lapses; timed bosses past their deadline become overdue. A `today` that isn't a date, or is more than a day ahead of UTC's date: 422, and nothing changes |
+| `GET /api/game?today=2026-12-10` | | The Quest for that day, `today` being the device's date (left out: today in the game's time zone, else UTC's): `{"today", "time_zone", "daily_quest_count", "settings", "hero", "classes", "areas", "compound", "streak", "day", "waiting", "bosses", "trophies", "overdue_bosses", "trackers", "encounters", "feedback", "rewards", "recent_days", "knight", "recap_weeks"}`. `hero` is the level and XP of the class you are now; `classes` has every class, in order, each `{"class", "xp", "level", "into", "need", "roman"}`. `failed_bosses` remains as an alias for older pages. It first settles the game up to that day: open days before its yesterday close, and what they left undecided lapses; timed bosses past their deadline become overdue. A `today` that isn't a date, or is more than a day ahead of UTC's date: 422, and nothing changes |
+| `GET /api/game/recap?week=2026-W51&today=2026-12-23` | | A week in review, Monday to Sunday (`week` left out: the one `today` is in): `{"week", "start", "end", "today", "days", "cleared_days", "planned_days", "quests_done", "quests_planned", "xp", "hero", "classes", "areas", "bosses", "trackers", "encounters_done", "new_props", "streak", "suggestion", "knight"}`. Each of the seven `days` has its `light` (`full`: cleared, `some`: a quest done, `off`), `hero` and `areas` their level before and after, and `suggestion` a `daily_quest_count` for next week. A week that isn't one, or hasn't begun: 422 |
 | `PUT` or `DELETE /api/game/days/{day}/quests/{task_id}` | | Makes a task on your lists one of that day's quests, or takes it off (the task stays). Answers with the day. A resend changes nothing; a closed day, or taking off a done quest, is 422. `PUT` takes an optional `{"area_id": "<uuid>"}`, the area it counts for (`null`: none; left out, a quest already there keeps its own); once the day is cleared or closed the areas stay |
 | `POST /api/game/days/{day}/close` | `{"resolutions": [{"task_id", "outcome", "date"}], "trackers": [{"tracker_id", "amount"}], "summary"}`, each optional | Closes the day, and answers with it and its `xp_today`. Every quest still open needs a resolution: `"carry"` (tomorrow), `"reschedule"` with a `date`, which also moves the task's due date, or `"drop"`; else 422 names them. A day closed before only takes a new `summary`. A day that hasn't come: 422 |
 | `POST /api/areas`, `PATCH /api/areas/{id}` | `{"name", "emoji", "tone"}`; `PATCH` any of them and `"archived"` | 201 (200) and the area. A name in use: 409; a removed (archived) area's name brings it back with its XP. Archiving one with an active boss: 409 |
@@ -215,7 +216,7 @@ browser asks. **Send a test** checks it.
 - **Each morning** (08:00 unless you change it): what's due today or overdue, and the day's quests.
   Nothing on, nothing sent.
 - **In the evening,** at the Quest's debrief time (**Close the day at**), if you planned the day and
-  haven't closed it. Not when the Quest's nudges are off.
+  haven't closed it. Not when the Quest's nudges are off. On Sundays it also tells you your week's recap is ready.
 
 The switches are yours, on every device; turning reminders on or off is per device. The Quest's
 quiet hours hold them: a due reminder in them is skipped, the morning one waits until they end.
@@ -407,6 +408,7 @@ The Quest tools (they join the lists' tools above; the same sign-in, and they wo
 | Tool | Does |
 |---|---|
 | `get_game` | Your Quest today: hero level and XP (the current class's; `classes` has every class's), streak, today's quests and their verdict, areas, trackers, active bosses, encounters and rewards. Call it first |
+| `get_recap` | Your week in review (`week` like `2026-W52`, else this one): the days, XP by area, bosses beaten, trackers, the level before and after, and a suggested number of quests a day. For Sundays |
 | `plan_day` | Adds quests to a day (existing tasks by `task_id`, or new ones with a `title` and a `list`, each with an optional `area`) and removes some. A closed day can't change |
 | `close_day` | Closes the day: `resolutions` say what happens to each open quest (`carry`, `reschedule` with a `date`, or `drop`); optional `summary` and tracker `trackers` amounts. Closing a closed day only updates its summary |
 | `log_tracker` | Adds an amount to a tracker for today; an `id` makes a retry log nothing twice. Answers with the day's and week's totals and any XP |
@@ -417,7 +419,7 @@ The Quest tools (they join the lists' tools above; the same sign-in, and they wo
 | `set_tracker` | Makes or changes a tracker (`unit`, `direction` `at_least` or `at_most`, `target`, `period` `day` or `week`, `week_days`, `area`, `archived`) |
 | `update_game_settings` | Changes the time zone, quests a day, nudges, quiet hours, season, rest days, encounters a day, debrief time, class (`hero_class`: each class has its own level, so this changes the level shown) and rewards (each for a class or an area), or claims an unlocked reward (dated `today`). Claude calls it only after you approved |
 
-"Today" is the day in your game time zone (`update_game_settings`); `get_game`, `plan_day`, `close_day`, `log_tracker`, `offer_encounters`, `start_boss` and `update_game_settings` also take
+"Today" is the day in your game time zone (`update_game_settings`); `get_game`, `get_recap`, `plan_day`, `close_day`, `log_tracker`, `offer_encounters`, `start_boss` and `update_game_settings` also take
 `today`, your date, as the task tools do (one more than a day ahead of UTC's date is refused, so a wrong clock or year can't close your real days); `plan_day` and `close_day` also take `day`. The tables are `game_profiles`, `areas`, `days`,
 `day_quests`, `bosses`, `trackers`, `tracker_logs`, `encounters` and `xp_ledger` (schema 12; schema 13 adds `days.planned_at`, 14 lets an encounter of your own have no link, 15 adds optional boss deadlines and a retakable overdue status, and 16 adds `xp_ledger.hero_class`, the class that was paid).
 
@@ -425,7 +427,16 @@ In an app that shows MCP Apps (Claude, and Duet on a phone), `get_game`, `plan_d
 come with a card: your hero at their fire (a knight, or the class you chose), the level and the day's verdict, the day's quests and
 the bosses' health. Where the app lets a card call Taskly, tapping a quest's circle finishes its task
 (there is no undo on the card; reopen it in Taskly). Otherwise it is a picture of that moment: ask again
-after finishing something.
+after finishing something. `get_recap` comes with one too: your hero under the week's seven lanterns, and
+the week in a few lines. A card only shows when Claude calls the tool: Taskly can't send one by itself.
+
+### The weekly recap
+
+From Sunday at your debrief time, "Your week is ready" shows over the Quest until you've watched it (or put
+it away) on that device. **Watch** plays your week by the fire, in about half a minute: a lantern lights for
+each day, gold if you cleared it and warm if you got some quests done, then come the XP by area, the bosses you
+beat, your trackers, and your level with a suggestion for next week's quests a day, saved only if you press it.
+Lanterns pay no XP. It needs a connection, and never opens by itself.
 
 ### The Quest on the page
 
