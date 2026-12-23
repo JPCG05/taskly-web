@@ -8,7 +8,7 @@ export default defineConfig({
   build: {
     outDir: "../taskly/static/card",
     emptyOutDir: true,
-    chunkSizeWarningLimit: 740, // 718 kB (198 kB gzipped): three and the six scenes
+    chunkSizeWarningLimit: 740, // 722 kB (200 kB gzipped): three, the six scenes and the lanterns
     lib: { entry: "src/card.ts", formats: ["iife"], name: "tasklyCard", fileName: () => "knight.js" },
   },
 });

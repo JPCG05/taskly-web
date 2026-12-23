@@ -38,6 +38,16 @@
   .busy .mark { border-color: var(--done); }
   .busy .mark svg { display: block; color: var(--done); }
   .busy .title { opacity: 0.6; }
+  /* get_recap's week: a cell a day, gold for a cleared one and warm for one with some quests done. */
+  #week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 6px 0; }
+  #week li { display: block; padding: 4px 0; border: 0; border-radius: 9px; background: var(--line); color: var(--soft); font-size: 12px; line-height: 16px; text-align: center; }
+  #week b { display: block; color: var(--text); font-size: 14px; font-weight: 600; }
+  #week .some { background: #5c3a2b; color: #ffdcb8; }
+  #week .full { background: #ffcf70; color: #54370a; }
+  #week .some b { color: #fff; }
+  #week .full b { color: #2a1a06; }
+  #gains { margin: 8px 6px 0; font-size: 14px; line-height: 20px; }
+  .got { flex: none; color: var(--done); font-size: 14px; font-weight: 600; }
   #oops { margin: 4px 6px 0; color: var(--hp); font-size: 13px; line-height: 18px; }
   .title { flex: 1; min-width: 0; display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .done .title, .off .title { color: var(--soft); }
@@ -54,6 +64,7 @@
     #flat { object-fit: cover; object-position: 38% 50%; } /* the hero and the fire */
     .words { flex: 1; min-width: 0; }
     #cap { margin-top: 4px; }
+    #week, #gains { margin-top: 5px; }
     ul { margin-top: 2px; }
     li { padding: 5px 0; font-size: 14px; line-height: 18px; }
     .mark, .boss .skull { margin-top: 0; }
@@ -66,8 +77,11 @@
 <div class="words">
 <p id="cap">Waiting for your hero...</p>
 <p id="note" hidden></p>
+<ul id="week" aria-label="Days" hidden></ul>
+<p id="gains" hidden></p>
 <ul id="quests" aria-label="Quests" hidden></ul>
 <ul id="bosses" aria-label="Bosses" hidden></ul>
+<ul id="trackers" aria-label="Trackers" hidden></ul>
 <p id="oops" role="status" hidden></p>
 </div>
 </main>
@@ -92,6 +106,7 @@
   var WON = {day: ["Day complete", 2500], boss: ["Boss defeated", 4200], tracker: ["week done", 2500]}; // and how long each plays (celebrations.ts)
   var VERDICT = {cleared: "Cleared ✅", open: "In progress", rested: "Rested 🔥", done: "All done"};
   var OUTCOME = {carried: "Carried", rescheduled: "Moved", dropped: "Dropped", lapsed: "Lapsed"};
+  var LIGHT = {off: "#8d8796", some: "#e39a56", full: "#ffd777"}; // the recap's lanterns
   var ROWS = 8;
   var root = document.documentElement, state = null, tick = 0, ready = false, sent = "", onScreen = true;
   var theme = media("(prefers-color-scheme: dark)") ? "dark" : "light";
@@ -162,6 +177,23 @@
     limb(his ? "#8a3e24" : clothes[0], 15, [366, 312, 396, 350, 434, 344]);
     shape("#e0a070", [328, 256, 366, 256, 366, 294, 328, 294]);
     shape(helmed ? clothes[1] : "#2e1c14", helmed ? [324, 278, 325, 252, 346, 242, 368, 252, 369, 270] : [326, 268, 328, 254, 346, 248, 366, 254, 368, 262, 332, 272]);
+    if (state && state.days) { lanterns(); }
+  }
+  // The recap's seven, on their rope over the fire, all lit: only the 3D ones light one by one.
+  function lanterns() {
+    var at = function (i) { var u = (i - 3) / 3; return [430 + u * 245, 112 - 34 * u * u]; }, rope = [];
+    for (var i = -1; i <= 7; i += 0.5) { rope.push(at(i)[0], at(i)[1]); }
+    limb("#3a2417", 3, rope);
+    state.days.forEach(function (day, i) {
+      var x = at(i)[0], y = at(i)[1] + 28, light = LIGHT[day.light] || LIGHT.off, halo;
+      if (day.light !== "off") {
+        halo = ctx.createRadialGradient(x, y, 0, x, y, 52);
+        halo.addColorStop(0, light + "90"); halo.addColorStop(1, light + "00");
+        ctx.fillStyle = halo; ctx.fillRect(x - 52, y - 52, 104, 104);
+      }
+      disc(x, y, 21, light);
+      limb("#3a2417", 6, [x - 9, y - 21, x + 9, y - 21]); limb("#3a2417", 6, [x - 9, y + 21, x + 9, y + 21]);
+    });
   }
   if (!calm) { setInterval(function () { if (!world && state && onScreen && !document.hidden) { tick++; draw(); } }, 120); }
 
@@ -171,6 +203,7 @@
     var knight = state.knight, won = toPlay();
     return {level: (state.hero && state.hero.level) || 1, fire: FIRE[knight.fire] ? knight.fire : "steady",
             act: won ? (won.kind === "boss" ? "boss" : "day") : null, event: won ? won.event : undefined, // a tracker's week plays the day's
+            week: state.days ? {lights: state.days.map(function (day) { return LIGHT[day.light] ? day.light : "off"; }), lit: true, shot: "days"} : undefined,
             still: calm || !onScreen || document.hidden};
   }
   function enter() {                                            // once there is both a world to make and a hero to show, and again for another class
@@ -224,7 +257,7 @@
       $("won").hidden = false;
       timer = setTimeout(function () {
         over[won.event] = true;
-        if (won.kind === "boss" && state.day.cleared) { over["day:" + state.day.day] = true; } // a boss settles the day with it
+        if (won.kind === "boss" && state.day && state.day.cleared) { over["day:" + state.day.day] = true; } // a boss settles the day with it
         refresh();
       }, WON[won.kind][1]);
     }
@@ -299,7 +332,43 @@
   }
   function say(text) { cap.textContent = text; }
 
+  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+
+  // The week in review, get_recap's answer. The page's recap says the same in parts (recapBeats.ts).
+  function describeWeek() {
+    var hero = state.hero, start = dayName(state.start).replace(/^[^,]*, /, ""), end = dayName(state.end).replace(/^[^,]*, /, "");
+    var gained = state.areas.filter(function (area) { return area.xp > 0; }).slice(0, 4);
+    say("Your week · " + start + " to " + end);
+    note.textContent = [state.cleared_days ? plural(state.cleared_days, "day") + " cleared" : "", state.quests_done ? plural(state.quests_done, "quest") + " done" : ""]
+      .filter(Boolean).join(" · ") || "A quiet week. The fire kept going.";
+    note.hidden = false;
+    fill($("week"), state.days, function (day) {
+      var cell = el("li", LIGHT[day.light] ? day.light : "off", dayName(day.day).charAt(0));
+      cell.title = dayName(day.day) + (day.cleared ? ": cleared" : "");
+      cell.appendChild(el("b", "", day.planned ? day.done + "/" + day.planned : "–"));
+      return cell;
+    });
+    $("gains").textContent = [state.xp ? "+" + state.xp + " XP" : "", "Level " + hero.level + " " + heroClass() + (hero.level > hero.level_before ? " (level up)" : "")]
+      .concat(gained.map(function (area) { return (area.emoji ? area.emoji + "\u00a0" : "") + area.name + "\u00a0+" + area.xp; })).filter(Boolean).join(" · ");
+    $("gains").hidden = false;
+    fill($("bosses"), state.bosses, function (boss) {
+      var row = bossRow({title: boss.title, hp: 0, max_hp: 1});
+      row.replaceChildren(row.firstChild, row.children[1], el("span", "got", "+" + boss.xp + " XP"));
+      return row;
+    });
+    fill($("trackers"), state.trackers, function (t) {
+      var row = el("li", ""), unit = t.unit === "count" || t.unit === "yesno" ? "" : " " + (t.unit === "minutes" ? "min" : t.unit);
+      row.appendChild(el("span", "title", t.name));
+      row.appendChild(el("span", "tag", t.period === "day" ? t.hits + " of " + plural(t.week_days || 7, "day")
+        : t.direction === "at_most" ? t.total + unit + ", at most " + t.target : t.total + " of " + t.target + unit));
+      if (t.met) { row.appendChild(el("span", "got", "+" + t.xp + " XP")); }
+      return row;
+    });
+    name(" under seven lanterns");
+  }
+
   function describe() {
+    if (state.days) { return describeWeek(); }
     var day = state.day, quests = day.quests || [], other = day.day !== state.today, areas = {};
     (state.areas || []).forEach(function (area) { areas[area.id] = area; });
     var planned = quests.length > 0, verdict = day.cleared ? "cleared" : day.verdict === "cleared" ? "done" : day.verdict; // all done, not paid yet
@@ -309,7 +378,10 @@
     note.hidden = planned;
     fill($("quests"), quests, questRow(areas));
     fill($("bosses"), state.bosses || [], bossRow);
-    var label = "Your " + heroClass() + " " + HERO[heroClass()].place + ". " + cap.textContent;
+    name("");
+  }
+  function name(more) {
+    var label = "Your " + heroClass() + " " + HERO[heroClass()].place + more + ". " + cap.textContent;
     flat.setAttribute("aria-label", label);
     deep.setAttribute("aria-label", label);
   }
@@ -396,7 +468,7 @@
     if (back) { back(result); }
   }
 
-  // The tool's answer: get_game's whole state, or plan_day's and close_day's day with a card of the rest.
+  // The tool's answer: get_game's whole state, plan_day's and close_day's day with a card of the rest, or get_recap's week.
   function read(result) {
     var data = result && result.structuredContent, content = (result && result.content) || [];
     for (var i = 0; i < content.length && !data; i++) { try { data = JSON.parse(content[i].text); } catch (e) {} }
@@ -411,7 +483,10 @@
   function show(result) {
     if (result && result.isError) { return nothing("That didn't go through."); }
     var data = read(result);
-    if (!data || !data.knight || !data.day || !data.hero) { return nothing("No hero to show."); }
+    if (!data || !data.knight || !(data.day || data.days) || !data.hero) { return nothing("No hero to show."); }
+    if (data.days && data.bosses.length) { // the week's bosses, celebrated once over the lanterns
+      data.knight.celebrate = {kind: "boss", event: "recap:" + data.week, xp: 0};
+    }
     state = data;
     scene.hidden = false;
     try { describe(); } catch (e) { say("Level " + data.hero.level); }

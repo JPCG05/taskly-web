@@ -183,7 +183,7 @@ function Words({ recap, beat, picked, busy, error, onPick }: WordsProps) {
   const text = suggestionText(recap);
   return (
     <>
-      <p className="recap-total">+{recap.xp} <span>XP</span></p>
+      {recap.xp > 0 ? <p className="recap-total">+{recap.xp} <span>XP</span></p> : <h2>Next week</h2>}
       <ul className="recap-rows">
         <Row name={`Level ${hero.level} ${HERO[hero.class].name.toLowerCase()}`} tag={hero.level > hero.level_before ? "Level up" : undefined}
           right={`${hero.into}/${hero.need} XP`} share={hero.into / hero.need} />

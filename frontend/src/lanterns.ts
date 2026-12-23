@@ -5,7 +5,6 @@ import {
   AdditiveBlending, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, Sprite,
   SpriteMaterial, SRGBColorSpace, TubeGeometry, Vector3,
 } from "three";
-import { glowTexture } from "./campKit";
 import type { Week } from "./classScene";
 
 export const LIGHT_AFTER_S = 0.5; // the first one, from the moment they're lit
@@ -43,12 +42,28 @@ function paper(letter: string): CanvasTexture {
   return texture;
 }
 
+// Bright by the paper and soon gone: over a light sky a wide glow turns white.
+function halo(): CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const g = canvas.getContext("2d");
+  if (g) {
+    const light = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    light.addColorStop(0, "rgb(255 190 90 / 0.7)");
+    light.addColorStop(0.35, "rgb(255 160 60 / 0.22)");
+    light.addColorStop(1, "rgb(255 150 50 / 0)");
+    g.fillStyle = light;
+    g.fillRect(0, 0, 128, 128);
+  }
+  return new CanvasTexture(canvas);
+}
+
 export type Lanterns = { root: Group; animate(week: Week, t: number, dt: number, since: number, aspect: number, still: boolean): void };
 
 export function createLanterns(): Lanterns {
   const root = new Group();
   const wood = new MeshBasicMaterial({ color: 0x3a2417, fog: false });
-  const map = glowTexture("rgb(255 196 96 / 0.85)", "rgb(255 150 50 / 0)");
+  const map = halo();
   const lamps = LETTERS.map((letter) => {
     const lamp = new Group();
     const skin = new MeshBasicMaterial({ map: paper(letter), color: PAPER.off.clone(), fog: false, toneMapped: false });
@@ -73,7 +88,7 @@ export function createLanterns(): Lanterns {
   const hang = (aspect: number) => {
     if (Math.abs(aspect - hungFor) < 0.02) return;
     hungFor = aspect;
-    const half = Math.min(3.1, 2.2 * aspect);
+    const half = Math.min(3.1, 1.95 * aspect);
     const at = (u: number) => new Vector3(CENTRE + u * half, 3.02 + 0.3 * u * u, BACK);
     lamps.forEach(({ lamp }, i) => {
       lamp.position.copy(at((i - 3) / 3));

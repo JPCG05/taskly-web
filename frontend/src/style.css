@@ -1557,7 +1557,7 @@ button.bar-pill:hover:not(:disabled) { background: #41364f; }
 @media (min-width: 700px) {
   .recap-window { width: min(1100px, calc(100vw - 48px)); height: min(580px, calc(100dvh - 48px)); border-radius: 30px; box-shadow: 0 24px 70px rgb(0 0 0 / 0.45); }
   .recap-body { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) minmax(300px, 41%); }
-  .recap-sky::after { inset: 0 0 0 auto; width: 90px; height: auto; background: linear-gradient(90deg, transparent, #1b1526); }
+  .recap-sky::after { inset: 0 0 0 auto; width: 50px; height: auto; background: linear-gradient(90deg, transparent, #1b1526); }
   .recap-close { top: 12px; right: 12px; background: none; }
   .recap-panel { padding: 56px 28px 22px 14px; }
   .recap-say { display: flex; flex-direction: column; }
