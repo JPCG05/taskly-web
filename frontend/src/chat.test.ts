@@ -43,3 +43,9 @@ test("what it cost, in words", () => {
   expect(spentText({ ...usage, month_dollars: 0.02 }, "gemini")).toMatch(/free Gemini key/);
   expect(spentText({ ...usage, month_dollars: 0.02 }, "local")).not.toMatch(/\$/);
 });
+
+test("Gemini's parts of one text are one bubble", () => {
+  const part = (text: string) => ({ type: "text", text, gemini: { text } });
+  expect(chatLines([{ role: "assistant", content: [part("Hel"), part("lo")] }], {})).toEqual([{ key: "0.0", who: "ai", text: "Hello" }]);
+  expect(chatLines([{ role: "assistant", content: [{ type: "text", text: "a" }, { type: "text", text: "b" }] }], {})).toHaveLength(2);
+});

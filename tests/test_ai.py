@@ -1,4 +1,5 @@
 """The chat, with Claude played by FakeClaude: what it's sent, what it may see, and that nothing changes without a yes."""
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -14,6 +15,15 @@ from taskly.main import create_app
 KEY = "sk-ant-api03-maria-secret-1234"
 SECRET = Fernet.generate_key().decode()
 NOW = {"today": "2026-12-23", "time": "18:40", "zone": "America/New_York"}
+
+
+def pieces(text):
+    return [text[i:i + 5] for i in range(0, len(text), 5)]
+
+
+def sse(*events):
+    return httpx2.Response(200, headers={"content-type": "text/event-stream"}, text="".join(
+        f"event: {event.get('type', 'message')}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n" for event in events))
 
 
 class FakeClaude:
@@ -37,11 +47,24 @@ class FakeClaude:
             return httpx2.Response(answer[0], json=answer[1], headers={"x-should-retry": "false"})
         blocks = [{"type": "text", "text": b} if isinstance(b, str) else b for b in answer]
         stop = "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn"
-        return httpx2.Response(200, json={
-            "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5", "content": blocks,
-            "stop_reason": stop, "stop_sequence": None,
-            "usage": {"input_tokens": 1000, "output_tokens": 200, "cache_creation_input_tokens": 0,
-                      "cache_read_input_tokens": 0}})
+        assert self.requests[-1]["stream"] is True
+        events = [{"type": "message_start", "message": {
+            "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5", "content": [],
+            "stop_reason": None, "stop_sequence": None,
+            "usage": {"input_tokens": 1000, "output_tokens": 1, "cache_creation_input_tokens": 0,
+                      "cache_read_input_tokens": 0}}}]
+        for i, block in enumerate(blocks):
+            empty, deltas = {
+                "text": lambda b: ({"text": ""}, [{"type": "text_delta", "text": t} for t in pieces(b["text"])]),
+                "thinking": lambda b: ({"signature": ""}, [{"type": "signature_delta", "signature": b["signature"]}]),
+                "tool_use": lambda b: ({"input": {}}, [{"type": "input_json_delta", "partial_json": t} for t in pieces(json.dumps(b["input"]))]),
+            }[block["type"]](block)
+            events += [{"type": "content_block_start", "index": i, "content_block": {**block, **empty}},
+                       *({"type": "content_block_delta", "index": i, "delta": delta} for delta in deltas),
+                       {"type": "content_block_stop", "index": i}]
+        events += [{"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 200}},
+                   {"type": "message_stop"}]
+        return sse(*events)
 
     def sent(self) -> str:
         return json.dumps(self.requests, ensure_ascii=False)
@@ -417,3 +440,80 @@ def test_another_ai_chosen_meanwhile_ends_the_turn(keyed, claude, conn):
     keyed.app.state.chat.transport = httpx2.MockTransport(switch)
     claude.answers = [[use("list_tasks")]]
     assert "another AI" in say(keyed, "Look")["error"] and len(claude.requests) == 1
+
+
+def listen(client, text, messages=(), **more):
+    """What a page that shows the answer as it comes hears: the events."""
+    response = client.post("/api/ai/chat", json={"messages": list(messages), "text": text, "stream": True, **NOW, **more})
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["cache-control"] == "no-store"
+    return [json.loads(line[6:]) for line in response.text.split("\n") if line]
+
+
+def test_the_answer_comes_as_it_is_written(keyed, claude):
+    new_list(keyed)
+    claude.answers = [["Let me look.", use("list_lists")], [thought(), "One list.\u2028Yours.", "Bye"]]
+    *way, last = listen(keyed, "Lists?")
+    assert way[0] == {"text": "Let m", "new": True} and way[1] == {"text": "e loo", "new": False}
+    at = way.index({"reading": True})
+    bubbles = []
+    for event in way[at + 1:]:
+        bubbles[len(bubbles) if event["new"] else -1:] = [(("" if event["new"] else bubbles[-1]) + event["text"])]
+    assert bubbles == ["One list.\u2028Yours.", "Bye"]
+    assert last["reply"]["error"] is None and [b["text"] for b in last["reply"]["messages"][-1]["content"] if b["type"] == "text"] == bubbles
+
+
+def test_a_change_waits_for_a_yes_when_streamed_too(keyed, claude):
+    new_list(keyed)
+    claude.answers = [["Sure.", use("add_tasks", list="Groceries", titles=["Eggs"])]]
+    last = listen(keyed, "Eggs")[-1]["reply"]
+    assert last["pending"][0]["title"] == "Add 1 task to Groceries"
+    assert keyed.get("/api/sync").json()["lists"][0]["tasks"] == []
+    claude.answers = [["Added."]]
+    made, *_, end = listen(keyed, None, last["messages"], approvals={last["pending"][0]["id"]: True})
+    assert [r["is_error"] for r in results(made)] == [False] and end["reply"]["messages"][:-1] == made["messages"]
+
+
+def test_an_answer_that_breaks_off_is_not_kept(keyed, claude):
+    begun = [{"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": "x", "content": [],
+                                                   "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}},
+             {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+             {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hel"}}]
+    for end, words in (([error("overloaded_error", "secret")], "can't be reached"), ([], "cut short")):
+        keyed.app.state.chat.transport = httpx2.MockTransport(lambda request: sse(*begun, *end))
+        *way, last = listen(keyed, "Hi")
+        assert way == [{"text": "Hel", "new": True}]
+        assert words in last["reply"]["error"] and len(last["reply"]["messages"]) == 1
+
+
+def test_a_refusal_on_the_way_and_before_it(keyed, claude, monkeypatch):
+    claude.answers = [["Hello"]]
+    first = say(keyed, "Hi")
+    body = {"messages": first["messages"], "text": "And?", "stream": True, **NOW}
+    assert keyed.post("/api/ai/chat", json={**body, "today": "x"}).status_code == 422
+    assert "another AI" in listen(keyed, "And?", first["messages"], provider="local")[-1]["failed"]
+
+    async def broken(*args):
+        raise KeyError("a secret")
+    monkeypatch.setattr(keyed.app.state.chat, "_reply", broken)
+    assert listen(keyed, "Hi") == [{"failed": "Something went wrong. Try again."}]
+
+
+def test_a_turn_goes_on_when_nobody_listens(settings, monkeypatch):
+    """An approved change whose page went away must still be made whole, and remembered."""
+    async def scenario():
+        chat, ended, go = ai_chat.Chat(settings, None), [], asyncio.Event()
+
+        async def reply(*turn, tell):
+            tell({"text": "Hel", "new": True})
+            await go.wait()
+            ended.append(True)
+            return {}
+        monkeypatch.setattr(chat, "reply", reply)
+        events = chat.stream({"id": 1})
+        assert (await anext(events))["text"] == "Hel"
+        await events.aclose()
+        go.set()
+        await asyncio.gather(*chat._turns)
+        return ended
+    assert asyncio.run(scenario()) == [True]

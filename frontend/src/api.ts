@@ -1,5 +1,6 @@
 // Talks to the FastAPI backend. JSON in and out; errors become ApiError with the HTTP status.
 import type { HeroClass } from "./gameRules";
+import { readLines } from "./lines";
 
 // new → progress (in progress) → done. done is status === "done", kept for older pages and agents.
 export type Status = "new" | "progress" | "done";
@@ -136,6 +137,26 @@ export class ApiError extends Error {
 
 // signal: gives up when it aborts; without one the request waits as long as the browser does.
 export async function api<T = unknown>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await ask(method, path, body, signal);
+  return (response.status === 204 ? null : await response.json()) as T;
+}
+
+// The same for an answer that comes as it's made (Chat.stream in taskly/ai_chat.py): on gets each event, and the last
+// one's reply is the answer. A server from before answers with the reply alone.
+export async function apiStream<T>(path: string, body: unknown, on: (event: Record<string, unknown>) => void, signal?: AbortSignal): Promise<T> {
+  const response = await ask("POST", path, body, signal);
+  if (!response.body || !response.headers.get("Content-Type")?.startsWith("text/event-stream")) return await response.json() as T;
+  let reply: T | undefined;
+  await readLines(response.body, (event) => {
+    if (typeof event.failed === "string") throw new ApiError(409, event.failed);
+    if (event.reply) reply = event.reply as T;
+    else on(event);
+  });
+  if (reply === undefined) throw new TypeError("The answer broke off");
+  return reply;
+}
+
+async function ask(method: string, path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   const response = await fetch(path, {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
@@ -147,5 +168,5 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     const message = typeof detail === "string" ? detail : `${method} ${path} failed (${response.status})`;
     throw new ApiError(response.status, message);
   }
-  return (response.status === 204 ? null : await response.json()) as T;
+  return response;
 }

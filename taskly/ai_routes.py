@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from . import ai, ai_chat, ai_providers
@@ -149,6 +150,7 @@ class ChatBody(BaseModel):
     approvals: dict[str, bool] = {}  # by the pending change's id
     provider: ProviderName | Literal["local"] = "claude"  # the conversation's, as the last answer gave it
     answer: dict | None = None  # what the model on the person's computer said to the last `ask`
+    stream: bool = False  # answer as it goes (a page from before doesn't ask for it)
     today: DueDate  # the person's date, time and zone
     time: DueTime
     zone: DueZone
@@ -169,8 +171,9 @@ class ChatBody(BaseModel):
 
 
 @router.post("/chat")
-async def talk(body: ChatBody, request: Request, user: CurrentUser, conn: Conn) -> dict:
-    """The conversation after the person's text, their answers to the pending changes, or neither (try again)."""
+async def talk(body: ChatBody, request: Request, user: CurrentUser, conn: Conn):
+    """The conversation after the person's text, their answers to the pending changes, or neither (try again). With
+    `stream`, the events of Chat.stream, the last with that conversation; a refusal before it begins is still a status."""
     chat = _chat(request)
     if not body.text and not body.messages:
         raise HTTPException(status_code=422, detail="Say something first")
@@ -182,8 +185,14 @@ async def talk(body: ChatBody, request: Request, user: CurrentUser, conn: Conn) 
     if body.text and account["provider"] != ai.LOCAL and not ai.count_message(conn, user["id"]):
         raise HTTPException(status_code=409, detail=f"That's {ai.DAILY_MESSAGES} messages today, the most Taskly sends. Come back tomorrow.")
     now = f"{ai_chat._day_name(body.today)}, {body.today}, {body.time} in {body.zone}"
+    turn = (user, [message.model_dump() for message in body.messages], body.text, body.approvals, now, body.today,
+            body.provider, body.answer)
+    if body.stream:
+        async def lines():
+            async for event in chat.stream(*turn):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        return StreamingResponse(lines(), media_type="text/event-stream")  # which Caddy passes on without waiting
     try:
-        return await chat.reply(user, [message.model_dump() for message in body.messages], body.text, body.approvals,
-                                now, body.today, body.provider, body.answer)
+        return await chat.reply(*turn)
     except ai.Problem as problem:
         raise HTTPException(status_code=409, detail=str(problem)) from None

@@ -5,11 +5,15 @@ and reads the answer it brings back.
 ai_chat.py keeps every conversation in one shape, the Messages API's: messages of `text`, `thinking`, `tool_use` and
 `tool_result` blocks. What another provider needs back exactly as it came (Gemini's thought signatures, ChatGPT's
 encrypted reasoning) travels on the block it came with, under the provider's name, and goes back in place of it. A conversation stays with the provider it began with (ai_routes.py
-refuses another), so what one company was sent never goes to the next."""
+refuses another), so what one company was sent never goes to the next.
+
+The three companies are always asked to stream. `hear` gets their text as it comes, for the page to show; the Answer is
+put together from the whole of it, and only that is kept or acted on."""
 
 import asyncio
 import json
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import anthropic
@@ -26,6 +30,8 @@ TIMEOUT = 90.0
 RETRY_AFTER = 1.0  # seconds
 MAX_TOKENS = 8_000
 LOCAL_CONTEXT = 32_768  # tokens; Ollama's own default (4,096 on most computers) would cut off the instructions
+
+Hear = Callable[[str, int], None]  # some more text, and the number of the part of the answer it belongs to
 
 
 @dataclass(frozen=True)
@@ -45,16 +51,16 @@ async def check(provider: str, key: str, transport: httpx2.AsyncBaseTransport | 
             except anthropic.AnthropicError as error:
                 raise _claude_problem(error) from None
     elif provider == "gemini":
-        await _http(provider, "GET", f"{GEMINI}/{model}", {"x-goog-api-key": key}, None, transport)
+        await _get(provider, f"{GEMINI}/{model}", {"x-goog-api-key": key}, transport)
     else:
-        await _http(provider, "GET", f"{OPENAI}/models/{model}", {"authorization": f"Bearer {key}"}, None, transport)
+        await _get(provider, f"{OPENAI}/models/{model}", {"authorization": f"Bearer {key}"}, transport)
 
 
 async def ask(provider: str, key: str, model: str, system: str, tools: list[dict], messages: list[dict],
-              transport: httpx2.AsyncBaseTransport | None = None) -> Answer:
+              transport: httpx2.AsyncBaseTransport | None = None, hear: Hear = lambda text, part: None) -> Answer:
     """The next answer in the conversation. transport: tests hand in one that answers as the provider."""
     how = {"claude": _ask_claude, "gemini": _ask_gemini, "openai": _ask_openai}[provider]
-    return await how(key, model, system, tools, messages, transport)
+    return await how(key, model, system, tools, messages, transport, hear)
 
 
 # Claude
@@ -64,12 +70,16 @@ def _claude(key: str, transport) -> anthropic.AsyncAnthropic:
     return anthropic.AsyncAnthropic(api_key=key, base_url=CLAUDE, timeout=TIMEOUT, max_retries=1, http_client=http)
 
 
-async def _ask_claude(key, model, system, tools, messages, transport) -> Answer:
+async def _ask_claude(key, model, system, tools, messages, transport, hear) -> Answer:
     async def send(history):
-        return await client.messages.create(
-            model=model, max_tokens=MAX_TOKENS, tools=tools, messages=history,
-            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-            cache_control={"type": "ephemeral"}, output_config={"effort": "medium"})
+        async with client.messages.stream(
+                model=model, max_tokens=MAX_TOKENS, tools=tools, messages=history,
+                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+                cache_control={"type": "ephemeral"}, output_config={"effort": "medium"}) as stream:
+            async for event in stream:
+                if event.type == "content_block_delta" and event.delta.type == "text_delta":
+                    hear(event.delta.text, event.index)
+            return await stream.get_final_message()
 
     async with _claude(key, transport) as client:
         try:
@@ -84,6 +94,8 @@ async def _ask_claude(key, model, system, tools, messages, transport) -> Answer:
                 answer = await send(plain)
         except anthropic.AnthropicError as error:
             raise _claude_problem(error) from None
+        except (httpx2.HTTPError, ValueError, RuntimeError, AssertionError):  # it broke off, or made no sense, on the way
+            raise _problem("claude", "away") from None
     used = answer.usage
     return Answer([block.model_dump(mode="json", exclude_none=True) for block in answer.content],
                   {"end_turn": "end", "stop_sequence": "end", "tool_use": "end", "max_tokens": "long",
@@ -100,9 +112,10 @@ def _claude_problem(error: anthropic.AnthropicError) -> Problem:
         return _problem("claude", "model")
     if isinstance(error, anthropic.PaymentRequiredError) or "credit balance" in str(error).lower():
         return _problem("claude", "credit")
-    if isinstance(error, anthropic.RateLimitError):
+    if isinstance(error, anthropic.RateLimitError) or "rate_limit_error" in str(error):
         return _problem("claude", "rate")
-    if isinstance(error, (anthropic.APIConnectionError, anthropic.InternalServerError)):
+    said = str(error)
+    if isinstance(error, (anthropic.APIConnectionError, anthropic.InternalServerError)) or "overloaded_error" in said or "api_error" in said:
         return _problem("claude", "away")
     return _problem("claude", "other")
 
@@ -127,12 +140,12 @@ def _problem(provider: str, kind: str) -> Problem:
 
 # Gemini and ChatGPT
 
-async def _http(provider: str, method: str, url: str, headers: dict, body: dict | None, transport) -> dict:
+async def _get(provider: str, url: str, headers: dict, transport) -> dict:
     """The answer's JSON, tried twice when they're busy. A Problem for any failure."""
     async with httpx2.AsyncClient(transport=transport, timeout=TIMEOUT) as client:
         for last in (False, True):
             try:
-                response = await client.request(method, url, headers=headers, json=body)
+                response = await client.get(url, headers=headers)
                 answer = response.json()
             except httpx2.TimeoutException:
                 raise _problem(provider, "away") from None  # a second try would outlast the page's patience
@@ -147,6 +160,61 @@ async def _http(provider: str, method: str, url: str, headers: dict, body: dict 
         return answer
     error = answer.get("error") if isinstance(answer, dict) else None
     raise _problem(provider, _kind(provider, response.status_code, error if isinstance(error, dict) else {}))
+
+
+async def _stream(provider: str, url: str, headers: dict, body: dict, transport, on: Callable[[dict], None]) -> None:
+    """Calls `on` with each event's JSON as it comes. Tried twice when they're busy, but not once it has begun."""
+    async with httpx2.AsyncClient(transport=transport, timeout=TIMEOUT) as client:
+        for last in (False, True):
+            begun = False
+            try:
+                async with client.stream("POST", url, headers=headers, json=body) as response:
+                    if response.is_success:
+                        begun = True
+                        async for event in _events(response):
+                            on(event)
+                        return
+                    status, text = response.status_code, await response.aread()
+            except httpx2.TimeoutException:
+                raise _problem(provider, "away") from None  # a second try would outlast the page's patience
+            except (httpx2.HTTPError, ValueError):
+                if begun:
+                    raise _problem(provider, "away") from None
+                status, text = 500, b""
+            if status < 500:
+                break
+            if last:
+                raise _problem(provider, "away")
+            await asyncio.sleep(RETRY_AFTER)
+    try:
+        answer = json.loads(text)
+    except ValueError:
+        answer = None
+    error = answer.get("error") if isinstance(answer, dict) else None
+    raise _problem(provider, _kind(provider, status, error if isinstance(error, dict) else {}))
+
+
+async def _events(response: httpx2.Response):
+    """The JSON of each server-sent event. Only a newline ends a line: aiter_lines also splits at others, such as
+    U+2028, which JSON may hold inside a text."""
+    rest = b""
+    async for chunk in response.aiter_bytes():
+        *lines, rest = (rest + chunk).split(b"\n")
+        for line in lines:
+            if line.startswith(b"data:") and line[5:].strip() != b"[DONE]":
+                event = json.loads(line[5:])
+                if isinstance(event, dict):
+                    yield event
+
+
+def _broken(provider: str, error: dict) -> Problem:
+    """For an error that comes in the middle of a stream, where there is no status."""
+    code = error.get("code")
+    if "rate_limit" in str(code):
+        return _problem(provider, "rate")
+    if code == "server_error" or (isinstance(code, int) and code >= 500):
+        return _problem(provider, "away")
+    return _problem(provider, _kind(provider, code if isinstance(code, int) else 0, error))
 
 
 def _kind(provider: str, status: int, error: dict) -> str:
@@ -166,7 +234,7 @@ def _call_id() -> str:
     return f"call_{uuid.uuid4().hex}"
 
 
-async def _ask_gemini(key, model, system, tools, messages, transport) -> Answer:
+async def _ask_gemini(key, model, system, tools, messages, transport, hear) -> Answer:
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": _gemini_contents(messages),
@@ -175,17 +243,33 @@ async def _ask_gemini(key, model, system, tools, messages, transport) -> Answer:
         "generationConfig": {"maxOutputTokens": MAX_TOKENS, "thinkingConfig": {"thinkingLevel": "LOW"}},
         "store": False,  # else a paid project keeps the conversation in its logs
     }
-    answer = await _http("gemini", "POST", f"{GEMINI}/{model}:generateContent", {"x-goog-api-key": key}, body, transport)
-    counts = answer.get("usageMetadata") or {}
+    counts, reason, blocked, parts = {}, None, False, []
+
+    def on(chunk):
+        nonlocal counts, reason, blocked
+        if chunk.get("error"):
+            raise _broken("gemini", chunk["error"])
+        counts = chunk.get("usageMetadata") or counts  # so far, so the last one counts
+        blocked = blocked or bool((chunk.get("promptFeedback") or {}).get("blockReason"))
+        candidate = (chunk.get("candidates") or [{}])[0]
+        reason = candidate.get("finishReason") or reason
+        for part in (candidate.get("content") or {}).get("parts") or []:
+            if part.get("text") and not part.get("thought"):
+                hear(part["text"], 0)
+            # The pieces of a text are one part again, but never with a signed one: it goes back as it came.
+            if parts and part.keys() == parts[-1].keys() == {"text"}:
+                parts[-1] = {"text": parts[-1]["text"] + part["text"]}
+            else:
+                parts.append(part)
+
+    await _stream("gemini", f"{GEMINI}/{model}:streamGenerateContent?alt=sse", {"x-goog-api-key": key}, body, transport, on)
     read = counts.get("cachedContentTokenCount") or 0
     usage = Usage(max((counts.get("promptTokenCount") or 0) - read, 0), 0, read,
                   (counts.get("candidatesTokenCount") or 0) + (counts.get("thoughtsTokenCount") or 0))
-    candidate = (answer.get("candidates") or [{}])[0]
-    reason = candidate.get("finishReason")
-    if (answer.get("promptFeedback") or {}).get("blockReason") or reason in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"):
+    if blocked or reason in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"):
         return Answer([], "refusal", usage)
     content = []
-    for part in (candidate.get("content") or {}).get("parts") or []:
+    for part in parts:
         if part.get("functionCall"):
             call = part["functionCall"]
             content.append({"type": "tool_use", "id": call.get("id") or _call_id(), "name": call["name"],
@@ -217,14 +301,28 @@ def _gemini_contents(messages: list[dict]) -> list[dict]:
     return contents
 
 
-async def _ask_openai(key, model, system, tools, messages, transport) -> Answer:
+async def _ask_openai(key, model, system, tools, messages, transport, hear) -> Answer:
     body = {
         "model": model, "instructions": system, "input": _openai_input(messages), "max_output_tokens": MAX_TOKENS,
         "tools": [{"type": "function", "name": tool["name"], "description": tool["description"],
                    "parameters": tool["input_schema"], "strict": False} for tool in tools],
+        "stream": True,
         "store": False,  # nothing kept there to go on from: the reasoning comes back encrypted, to send again
     }
-    answer = await _http("openai", "POST", f"{OPENAI}/responses", {"authorization": f"Bearer {key}"}, body, transport)
+    answer = {}
+
+    def on(event):
+        nonlocal answer
+        if event.get("type") == "response.output_text.delta":
+            hear(event.get("delta") or "", event.get("output_index") or 0)
+        elif event.get("type") in ("response.completed", "response.incomplete", "response.failed"):
+            answer = event.get("response") or {}  # all of it, once more
+        elif event.get("type") == "error":
+            raise _broken("openai", event.get("error") or event)
+
+    await _stream("openai", f"{OPENAI}/responses", {"authorization": f"Bearer {key}"}, body, transport, on)
+    if answer.get("status") == "failed":
+        raise _broken("openai", answer.get("error") or {})
     counts = answer.get("usage") or {}
     details = counts.get("input_tokens_details") or {}
     read, wrote = details.get("cached_tokens") or 0, details.get("cache_write_tokens") or 0
@@ -276,7 +374,7 @@ def _result(block: dict) -> str:
 # A model on the person's own computer (Ollama)
 
 def local_request(model: str, system: str, tools: list[dict], messages: list[dict]) -> dict:
-    """The body the page posts to Ollama's /api/chat."""
+    """The body the page posts to Ollama's /api/chat. A page that can show it as it comes turns `stream` on itself."""
     names = {block["id"]: block["name"] for message in messages for block in message["content"] if block["type"] == "tool_use"}
     history = [{"role": "system", "content": system}]
     for message in messages:

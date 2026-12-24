@@ -7,7 +7,7 @@ import pytest
 
 from conftest import new_list
 from taskly import ai, ai_chat, ai_providers
-from test_ai import KEY, NOW, FakeClaude, results, say, settings, use  # noqa: F401 (settings is a fixture)
+from test_ai import KEY, NOW, FakeClaude, listen, results, say, settings, sse, use  # noqa: F401 (settings is a fixture)
 
 GEMINI_KEY = "AIzaSy-maria-gemini-secret-5678"
 OPENAI_KEY = "sk-proj-maria-openai-secret-9012"
@@ -36,7 +36,18 @@ class Fake:
             return httpx2.Response(200, json={})
         answer = self.answers.pop(0)
         status, body = answer if isinstance(answer, tuple) else (200, answer)
-        return httpx2.Response(status, json=body)
+        if request.method == "GET" or status != 200:
+            return httpx2.Response(status, json=body)
+        if "gemini" in request.url.path:
+            assert request.url.params["alt"] == "sse"
+            return sse(*(body if isinstance(body, list) else [body]))
+        assert self.requests[-1]["stream"] is True
+        if "type" in body:  # an event of its own
+            return sse(body)
+        texts = [(i, part["text"]) for i, item in enumerate(body["output"]) for part in item.get("content") or [] if part.get("text")]
+        return sse({"type": "response.created", "response": {}},
+                   *({"type": "response.output_text.delta", "output_index": i, "delta": t} for i, text in texts for t in (text[:3], text[3:]) if t),
+                   {"type": f"response.{body['status']}", "response": body})
 
 
 def play(app, client, provider, fake):
@@ -253,3 +264,37 @@ def test_a_conversation_stays_with_the_ai_it_began_with(app, client, gemini):
     ("openai", KEY), ("openai", GEMINI_KEY), ("gemini", OPENAI_KEY), ("gemini", "short"), ("claude", OPENAI_KEY), ("other", KEY)])
 def test_a_key_for_another_company_is_never_sent(client, claude_never, provider, key):
     assert client.put("/api/ai/key", json={"provider": provider, "key": key}).status_code == 422
+
+
+def test_geminis_pieces_are_put_together(client, gemini):
+    """Its text comes in parts: one again when kept, except a signed one, which goes back exactly as it came."""
+    signed = {"text": " there", "thoughtSignature": "SIG"}
+    bare = {"text": "", "thoughtSignature": "SIG2"}
+    gemini.answers = [[g({"text": "Hel"}, reason=None), g({"text": "lo"}, reason=None), g(signed, reason=None), g(bare)], g({"text": "Bye"})]
+    *way, last = listen(client, "Hi")
+    assert [e["text"] for e in way] == ["Hel", "lo", " there"] and [e["new"] for e in way] == [True, False, False]
+    listen(client, "Thanks", last["reply"]["messages"], provider="gemini")
+    assert gemini.requests[-1]["contents"][1]["parts"] == [{"text": "Hello"}, signed, bare]
+    assert client.get("/api/ai").json()["usage"]["month_dollars"] == pytest.approx(2 * (800 * 0.25 + 200 * 0.025 + 100 * 1.5) / 1e6)
+
+
+def test_chatgpts_text_as_it_comes(client, openai):
+    openai.answers = [o(said("Let me see."), said("Hello"))]
+    *way, last = listen(client, "Hi")
+    assert way == [{"text": "Let", "new": True}, {"text": " me see.", "new": False}, {"text": "Hel", "new": True}, {"text": "lo", "new": False}]
+    assert [b["text"] for b in last["reply"]["messages"][-1]["content"]] == ["Let me see.", "Hello"]
+
+
+@pytest.mark.parametrize("event, words", [
+    ({"type": "error", "code": "server_error", "message": "x"}, "can't be reached"),
+    ({"type": "error", "error": {"code": "rate_limit_exceeded", "message": "x"}}, "rate limit"),
+    ({"type": "response.failed", "response": {"status": "failed", "error": {"code": "insufficient_quota", "message": "x"}}}, "out of credit"),
+    ({"type": "response.in_progress"}, "cut short")])
+def test_chatgpt_failing_on_the_way(client, openai, event, words):
+    openai.answers = [event]
+    assert words in say(client, "Hi")["error"]
+
+
+def test_gemini_failing_on_the_way(client, gemini):
+    gemini.answers = [[g({"text": "Hel"}, reason=None), error(503, "overloaded")]]
+    assert "can't be reached" in say(client, "Hi")["error"] and len(gemini.requests) == 1
