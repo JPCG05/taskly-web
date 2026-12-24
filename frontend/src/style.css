@@ -1244,7 +1244,9 @@ a.encounter-title svg { vertical-align: -1px; }
 :root { --side: 24px; }
 @media (min-width: 1100px) { :root { --side: 36px; } }
 
-.lists-row { padding: 0 var(--side) 14px; }
+/* Over the Quest and the pinned row (both 4), or "All lists" opens behind them: the pills are a stacking context of
+   their own (see Movement), so the menu's z-index counts only among them. Under the header (6). */
+.lists-row { position: relative; z-index: 5; padding: 0 var(--side) 14px; }
 /* The pills that fit (ListTabs.tsx measures them on the ruler) and the menu with the rest. */
 .list-tabs { position: relative; display: flex; flex: 1; min-width: 0; }
 .list-tabs .pill { flex: none; padding: 9px 15px; white-space: nowrap; }
