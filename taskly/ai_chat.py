@@ -28,6 +28,7 @@ from contextlib import closing
 from datetime import date
 
 import anyio
+import jsonschema
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import ai, ai_providers, db, game, mcp_server, skill_library, tasks
@@ -420,6 +421,12 @@ class Chat:
             self._tools = [_offered(known[name]) for name in READS + WRITES]
         return self._tools
 
+    def _fits(self, call: dict) -> bool:
+        """Whether the arguments are exactly what the tool takes. The MCP SDK reads some others too, such as the text
+        "false" for false, and then the change described would not be the one made."""
+        schema = next((tool["input_schema"] for tool in self._tools or () if tool["name"] == call["name"]), None)
+        return schema is not None and jsonschema.Draft202012Validator(schema).is_valid(call["input"])
+
     async def _db(self, work):
         def run():
             with closing(db.connect(self.settings.db_path)) as conn:
@@ -461,6 +468,10 @@ class Chat:
         key = ai.unseal(self.settings.ai_keys_key, account["sealed_key"]) if provider != ai.LOCAL else None
         tools = await self.tools()
         while _steps(messages) < MAX_STEPS:
+            # Chosen anew meanwhile, on another device: what was just read may hold notes allowed to that AI only.
+            now = await self._db(lambda conn: ai.account(conn, user["id"]))
+            if now is None or now["provider"] != provider:
+                return {"messages": messages, "error": "You chat with another AI now. Start a new chat to go on with it."}
             if provider != ai.LOCAL:
                 try:
                     got = await ai_providers.ask(provider, key, model, SYSTEM, tools, messages, self.transport)
@@ -478,8 +489,11 @@ class Chat:
             if got.stop == "bad" or not kinds & {"text", "tool_use"} or (got.stop == "long" and "tool_use" in kinds):
                 # Cut short in the middle of a call, or nothing said: none of it can be kept or run.
                 return {"messages": messages, "error": f"{name} gave an answer that was cut short. Try again."}
-            messages = [*messages, {"role": "assistant", "content": got.content}]
-            calls = _calls(messages)
+            said = {"role": "assistant", "content": got.content}
+            calls, before = _calls([said]), {call["id"] for message in messages for call in _calls([message])}
+            if len({call["id"] for call in calls} - before) < len(calls):  # a yes names its change by this id
+                return {"messages": messages, "error": f"{name} gave an answer that can't be used. Try again."}
+            messages = [*messages, said]
             if not calls:
                 return {"messages": messages}
             pending = await self._pending(user, calls, today)
@@ -490,10 +504,12 @@ class Chat:
 
     async def _pending(self, user, calls, today) -> list[dict]:
         """The writes among the calls that could run, described. One that can't is answered to Claude instead."""
+        await self.tools()
+
         def look(conn):
             reach, found = Reach(conn, user["id"]), []
             for call in calls:
-                if call["name"] in WRITES:
+                if call["name"] in WRITES and self._fits(call):
                     try:
                         args, _ = _prepare(reach, call["name"], call["input"], today, call["id"])
                         found.append({"id": call["id"], **describe(reach, call["name"], args)})
@@ -523,6 +539,8 @@ class Chat:
         known = (user["id"], call["id"], json.dumps([name, call["input"]], sort_keys=True))
         if known in self._ran:
             return self._ran[known]
+        if not self._fits(call):
+            return "The arguments don't fit this tool. Check its description.", True
 
         def prepare(conn):
             reach = Reach(conn, user["id"])

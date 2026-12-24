@@ -13,3 +13,5 @@ cryptography==51.0.1
 httpx2==2.18.1
 # The chat (ai.py): Claude, with each person's own API key.
 anthropic==2.25.0
+# The chat's check of a tool's arguments (ai_chat.py); the MCP SDK needs it too.
+jsonschema==4.26.0

@@ -382,3 +382,38 @@ def test_the_weeks_recap_leaves_out_bosses_from_other_peoples_lists(keyed, claud
     assert answer["pending"] == []
     text = json.dumps(results(answer))
     assert "My dragon" in text and "Surprise" not in text
+
+
+def test_what_is_asked_is_what_is_done(keyed, claude):
+    """The MCP SDK would read "false" as false, and the card would have said "Finish" for a change that reopens."""
+    task = new_task(keyed, new_list(keyed)["id"])
+    claude.answers = [[use("complete_task", "a", task_id=task["id"], done="false"),
+                       use("update_task", "b", task_id=task["id"], starred="false")], ["Sorry."]]
+    answer = say(keyed, "Reopen it")
+    assert answer["pending"] == [] and all("don't fit" in r["content"] for r in results(answer))
+
+
+def test_two_changes_never_share_a_yes(keyed, claude):
+    new_list(keyed)
+    eggs, milk = (use("add_tasks", "same", list="Groceries", titles=[t]) for t in ("Eggs", "Milk"))
+    claude.answers = [[eggs, milk]]
+    assert "Try again" in say(keyed, "Both")["error"]
+    claude.answers = [[eggs], [milk]]  # nor does a later one get an earlier one's
+    asked = say(keyed, "Eggs")
+    answer = say(keyed, None, asked["messages"], approvals={"same": True})
+    assert answer["pending"] == [] and "Try again" in answer["error"]
+
+
+def test_another_ai_chosen_meanwhile_ends_the_turn(keyed, claude, conn):
+    new_list(keyed)
+    play = claude.__class__.__call__
+
+    def switch(request):  # as from another device, while Claude answers
+        response = play(claude, request)
+        conn.execute("UPDATE ai_accounts SET chosen = 0")
+        conn.execute("INSERT OR IGNORE INTO ai_accounts (user_id, provider, chosen, hint, model) SELECT user_id, 'local', 1, '', 'm' FROM ai_accounts")
+        conn.commit()
+        return response
+    keyed.app.state.chat.transport = httpx2.MockTransport(switch)
+    claude.answers = [[use("list_tasks")]]
+    assert "another AI" in say(keyed, "Look")["error"] and len(claude.requests) == 1
