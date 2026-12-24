@@ -131,6 +131,19 @@ export function morphQuest(hud: HTMLElement | null, update: () => void): void {
   Promise.all(all.map((animation) => animation.finished)).then(mine.stop, () => {}); // cancelled: stopped already
 }
 
+// ---------- The chat ----------
+
+// A box that changes its size and place, by the ones it had.
+export function resize(box: HTMLElement | null, update: () => void): void {
+  if (!box || !canMove()) return update();
+  const from = box.getBoundingClientRect();
+  for (const animation of box.getAnimations()) animation.cancel();
+  flushSync(update);
+  const to = box.getBoundingClientRect();
+  const at = (r: DOMRect) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, right: "auto", bottom: "auto", margin: "0" });
+  box.animate([at(from), at(to)], { duration: 320, easing: EASE });
+}
+
 // ---------- Screens, lists and views ----------
 
 const PAGE = ".work, .content > .screen";

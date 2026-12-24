@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { api, ApiError } from "./api";
+import { api, ApiError, apiStream } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -44,4 +44,28 @@ test("an error without a text detail says what failed", async () => {
   answer(422, { detail: [{ msg: "too long" }] });
   const error = (await api("POST", "/api/lists", { name: "x" }).catch((e) => e)) as ApiError;
   expect(error.message).toBe("POST /api/lists failed (422)");
+});
+
+const events = (...chunks: string[]) => vi.stubGlobal("fetch", async () => new Response(new ReadableStream({
+  start(to) {
+    const all = new TextEncoder().encode(chunks.join(""));
+    for (let i = 0; i < all.length; i += 7) to.enqueue(all.slice(i, i + 7)); // cut anywhere, inside a character too
+    to.close();
+  },
+}), { headers: { "Content-Type": "text/event-stream; charset=utf-8" } }));
+
+test("an answer that comes as it's made", async () => {
+  const heard: unknown[] = [];
+  const ask = () => apiStream("/api/ai/chat", {}, (event) => heard.push(event));
+  events('data: {"text":"¡Olé🎲\u2028!"}\n\n', 'data: {"reply":{"a":1}}\n\n');
+  expect(await ask()).toEqual({ a: 1 });
+  expect(heard).toEqual([{ text: "¡Olé🎲\u2028!" }]);
+  events('data: {"failed":"Start a new chat."}\n\n');
+  await expect(ask()).rejects.toThrow(new ApiError(409, "Start a new chat."));
+  events('data: {"text":"Hel"}\n\n');
+  await expect(ask()).rejects.toThrow("broke off");
+  answer(200, { a: 2 }); // a server from before
+  expect(await ask()).toEqual({ a: 2 });
+  answer(422, { detail: "Say something first" });
+  await expect(ask()).rejects.toThrow("Say something first");
 });

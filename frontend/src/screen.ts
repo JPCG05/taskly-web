@@ -10,6 +10,7 @@ const KEY = "taskly.screen";
 const VIEW = "taskly.view";
 const CAMP = "taskly.camp";
 const RECAP = "taskly.recap";
+const CHAT = "taskly.chat";
 export const SCREENS: { screen: Screen; label: string }[] = [
   { screen: "today", label: "Today" },
   { screen: "list", label: "List" },
@@ -46,6 +47,10 @@ export const savedView = (): View => (read(VIEW) === "list" ? "list" : "board");
 export const saveView = (view: View): void => write(VIEW, view);
 export const savedCamp = (): boolean => read(CAMP) === "open";
 export const saveCamp = (open: boolean): void => write(CAMP, open ? "open" : "folded");
+
+// Whether the chat opens large, in the middle of a wide window.
+export const savedLargeChat = (): boolean => read(CHAT) === "large";
+export const saveLargeChat = (large: boolean): void => write(CHAT, large ? "large" : "small");
 
 // The last week ("2026-W52") whose recap was watched on this device, or put away.
 export const savedRecap = (): string | null => read(RECAP);

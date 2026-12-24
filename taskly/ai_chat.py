@@ -24,6 +24,7 @@ import json
 import logging
 import sqlite3
 from collections import OrderedDict
+from collections.abc import AsyncIterator, Callable
 from contextlib import closing
 from datetime import date
 
@@ -414,6 +415,7 @@ class Chat:
         self._tools: list[dict] | None = None
         self._ran: OrderedDict[tuple[int, str, str], tuple[str, bool]] = OrderedDict()
         self._locks: dict[int, asyncio.Lock] = {}
+        self._turns: set[asyncio.Task] = set()
 
     async def tools(self) -> list[dict]:
         if self._tools is None:
@@ -434,11 +436,13 @@ class Chat:
         return await anyio.to_thread.run_sync(run)
 
     async def reply(self, user: dict, messages: list[dict], text: str | None, approvals: dict[str, bool],
-                    now: str, today: str, began: str = "claude", answer: dict | None = None) -> dict:
+                    now: str, today: str, began: str = "claude", answer: dict | None = None,
+                    tell: Callable[[dict], None] = lambda event: None) -> dict:
         """{messages, provider, pending, error, ask}: the whole conversation after this turn, and whose it is; the
         changes waiting for a yes, each {id, title, details}; what went wrong, if something did (the conversation then goes on from there); and,
         for a model on the person's computer, what the page should ask it now. `now` is the person's date and time in
-        words, `today` their date, `began` the provider the conversation is with, `answer` what their own model said to the last `ask`."""
+        words, `today` their date, `began` the provider the conversation is with, `answer` what their own model said to the last `ask`. `tell`
+        hears of what comes on the way (`stream`)."""
         lock = self._locks.setdefault(user["id"], asyncio.Lock())
         async with lock:
             account = await self._db(lambda conn: ai.account(conn, user["id"]))
@@ -447,22 +451,50 @@ class Chat:
             if messages and began != account["provider"]:  # chosen on another device, say
                 raise ai.Problem("You chat with another AI now. Start a new chat to go on with it.")
             return {"pending": [], "error": None, "ask": None, "provider": account["provider"],
-                    **await self._reply(user, account, messages, text, approvals, now, today, answer)}
+                    **await self._reply(user, account, messages, text, approvals, now, today, answer, tell)}
 
-    async def _reply(self, user, account, messages, text, approvals, now, today, answer) -> dict:
+    async def stream(self, *turn) -> AsyncIterator[dict]:
+        """`reply` as it goes: {text, new} for each piece of the AI's text (new: it begins another bubble), {reading:
+        true} when it goes to look something up, {messages}
+        once the changes the person answered are made or not, and last {reply}, or {failed: why}. The text on the way is only to be
+        looked at: what counts is the reply. The turn goes on to its end even if nobody listens any more, or an
+        approved change could be made and its result lost."""
+        told: asyncio.Queue[dict] = asyncio.Queue()
+
+        async def run():
+            try:
+                told.put_nowait({"reply": await self.reply(*turn, tell=told.put_nowait)})
+            except ai.Problem as problem:
+                told.put_nowait({"failed": str(problem)})
+            except Exception as error:
+                log.error("chat for user %s failed (%s)", turn[0]["id"], type(error).__name__)
+                told.put_nowait({"failed": "Something went wrong. Try again."})
+
+        task = asyncio.create_task(run())
+        self._turns.add(task)  # the loop alone wouldn't keep it alive
+        task.add_done_callback(self._turns.discard)
+        while True:
+            event = await told.get()
+            yield event
+            if "reply" in event or "failed" in event:
+                return
+
+    async def _reply(self, user, account, messages, text, approvals, now, today, answer, tell) -> dict:
         said = [{"type": "text", "text": f"<now>{now}</now>"}, {"type": "text", "text": text}] if text else []
 
         calls = _calls(messages)
         if calls:
             results = await self._results(user, calls, approvals, today, bool(text))
             messages = _said(messages, results + said)
+            tell({"messages": messages})
         elif said:
             messages = _said(messages, said)
         elif messages[-1]["role"] == "assistant":  # answered already: nothing to try again
             return {"messages": messages}
-        return await self._talk(user, account, messages, today, answer if not calls and not said else None)
+        return await self._talk(user, account, messages, today, answer if not calls and not said else None, tell)
 
-    async def _talk(self, user, account: dict, messages: list[dict], today: str, answer: dict | None) -> dict:
+    async def _talk(self, user, account: dict, messages: list[dict], today: str, answer: dict | None,
+                    tell: Callable[[dict], None]) -> dict:
         """The AI's answers, and its reading in between, until it's done, wants a yes, or something fails."""
         provider, model, name = account["provider"], account["model"], ai.name_of(account["provider"])
         key = ai.unseal(self.settings.ai_keys_key, account["sealed_key"]) if provider != ai.LOCAL else None
@@ -473,8 +505,15 @@ class Chat:
             if now is None or now["provider"] != provider:
                 return {"messages": messages, "error": "You chat with another AI now. Start a new chat to go on with it."}
             if provider != ai.LOCAL:
+                heard = None  # the part of this answer that the last text belonged to
+
+                def hear(text: str, part: int) -> None:
+                    nonlocal heard
+                    if text:
+                        tell({"text": text, "new": part != heard})
+                        heard = part
                 try:
-                    got = await ai_providers.ask(provider, key, model, SYSTEM, tools, messages, self.transport)
+                    got = await ai_providers.ask(provider, key, model, SYSTEM, tools, messages, self.transport, hear)
                 except ai.Problem as problem:
                     log.warning("chat for user %s: %s failed", user["id"], provider)
                     return {"messages": messages, "error": str(problem)}
@@ -499,6 +538,7 @@ class Chat:
             pending = await self._pending(user, calls, today)
             if pending:
                 return {"messages": messages, "pending": pending}
+            tell({"reading": True})
             messages = _said(messages, await self._results(user, calls, {}, today, False))
         return {"messages": messages, "error": "That took a lot of steps, so the chat stopped. Say how to go on."}
 

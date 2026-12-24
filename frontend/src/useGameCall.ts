@@ -9,10 +9,15 @@ export type GameCall = { busy: boolean; error: string; call: <T = unknown>(metho
 
 // What call does, for the hook below. limitMs bounds all of it, the waiting changes and the sync after included.
 // Once the change is saved the answer is that it was, even if the sync after it runs out of time.
-export async function send<T>(method: string, path: string, body?: unknown, limitMs?: number): Promise<T> {
+export function send<T>(method: string, path: string, body?: unknown, limitMs?: number): Promise<T> {
+  return inStep((limit) => api<T>(method, path, body, limit), limitMs);
+}
+
+// The same around any request.
+export async function inStep<T>(request: (limit?: AbortSignal) => Promise<T>, limitMs?: number): Promise<T> {
   const limit = limitMs === undefined ? undefined : AbortSignal.timeout(limitMs);
   if ((await within(store.queue(), limit)).length > 0) await within(sync.request(), limit);
-  const result = await api<T>(method, path, body, limit);
+  const result = await request(limit);
   await within(sync.request(), limit).catch(() => {});
   return result;
 }

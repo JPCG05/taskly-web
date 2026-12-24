@@ -1526,9 +1526,14 @@ button.bar-pill:hover:not(:disabled) { background: #41364f; }
 @media (min-width: 700px) {
   .chat { inset: auto 20px 20px auto; width: 400px; height: min(640px, calc(100dvh - 100px)); border: 1px solid var(--track); border-radius: 24px; box-shadow: var(--shadow-md); overflow: hidden; }
   .chat-form textarea { font-size: 15px; }
+  .chat.large { inset: 0; margin: auto; width: min(960px, calc(100vw - 48px)); height: min(860px, calc(100dvh - 64px)); }
+  /* A line of text stays short enough to read. */
+  .chat.large .chat-body, .chat.large .chat-form { padding-inline: max(20px, calc((100% - 720px) / 2)); }
+  .chat-veil { position: fixed; inset: 0; z-index: 20; background: rgb(28 26 26 / 0.5); animation: chat-veil 0.24s ease-out; }
 }
+@keyframes chat-veil { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .chat, .chat-thinking { animation: none; }
+  .chat, .chat-thinking, .chat-veil { animation: none; }
 }
 
 /* ---------- The weekly recap ---------- */

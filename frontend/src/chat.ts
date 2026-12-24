@@ -85,7 +85,7 @@ const two = (n: number) => String(n).padStart(2, "0");
 // What POST /api/ai/chat takes: the conversation, what is new, and when and where the person is.
 export function chatBody(messages: Message[], provider: ProviderId | null, say: Say, now: Date, zone: string) {
   return {
-    messages, ...(provider && { provider }), ...say, zone,
+    messages, ...(provider && { provider }), ...say, stream: true, zone,
     today: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`,
     time: `${two(now.getHours())}:${two(now.getMinutes())}`,
   };
@@ -100,7 +100,10 @@ export function chatLines(messages: Message[], asked: Record<string, string>): L
   messages.forEach((message, m) => message.content.forEach((block, b) => {
     const key = `${m}.${b}`;
     if (block.type === "text" && block.text && !block.text.startsWith("<now>")) {
-      lines.push({ key, who: message.role === "user" ? "me" : "ai", text: block.text });
+      const before = lines.at(-1);
+      // Gemini's text can come in parts that must go back apart (ai_providers.py): one bubble here.
+      if (block.gemini && before?.who === "ai" && before.key.startsWith(`${m}.`)) before.text += block.text;
+      else lines.push({ key, who: message.role === "user" ? "me" : "ai", text: block.text });
     } else if (block.type === "tool_result" && block.tool_use_id && asked[block.tool_use_id]) {
       lines.push({ key, who: "change", text: asked[block.tool_use_id], done: !block.is_error });
     }

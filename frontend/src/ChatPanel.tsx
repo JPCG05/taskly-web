@@ -1,13 +1,16 @@
 // The chat window, from the header's sparkles: Claude, Gemini or ChatGPT on the person's own API key,
 // or a model on their computer, about their own lists and Quest.
-// Beside the page when wide (the page stays usable), over all of it on a phone. A change it wants to make shows
+// Beside the page when wide (the page stays usable), or large in the middle of it; over all of it on a phone. A change it wants to make shows
 // as a card, in the server's words, and is made only after a yes. With no AI chosen it opens on its settings.
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Check, ChevronDown, Send, Settings, SquarePen, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from "react";
+import { Check, ChevronDown, Maximize2, Minimize2, Send, Settings, SquarePen, X } from "lucide-react";
 import { ApiError } from "./api";
 import { chatLines, chatStatus, chooseChat, isLong, paragraphs, providerOf, PROVIDERS, removeKey, saveKey, saveLocal, spentText, type ChatStatus, type KeyProvider, type Pending, type Provider, type ProviderId } from "./chat";
 import { checkLocalModel, LocalError, localModels } from "./localModel";
-import type { Chat } from "./useChat";
+import { resize } from "./motion";
+import { savedLargeChat, saveLargeChat } from "./screen";
+import { tidy } from "./typing";
+import type { Chat, Live } from "./useChat";
 import { useWide } from "./useWide";
 
 const STARTERS = ["Give me my morning brief", "Close my day with me", "Help me break a task into steps", "I'm stuck on something"];
@@ -16,7 +19,14 @@ export function ChatPanel({ chat, online, onClose }: { chat: Chat; online: boole
   const wide = useWide();
   const [status, setStatus] = useState<ChatStatus | null | "failed">(null);
   const [settings, setSettings] = useState(false);
+  const [wantsLarge, setWantsLarge] = useState(savedLargeChat);
+  const large = wide && wantsLarge;
   const box = useRef<HTMLElement>(null);
+
+  function setLarge(on: boolean) {
+    saveLargeChat(on);
+    resize(box.current, () => setWantsLarge(on));
+  }
 
   async function load() {
     try {
@@ -34,10 +44,10 @@ export function ChatPanel({ chat, online, onClose }: { chat: Chat; online: boole
     return () => before?.focus?.({ preventScroll: true });
   }, []);
 
-  // Over the whole phone: Tab goes round inside it, as in a dialog. Wide, it goes on to the page.
+  // Over the whole phone, or large: Tab goes round inside it, as in a dialog. Small, it goes on to the page.
   function keys(e: KeyboardEvent<HTMLElement>) {
-    if (e.key === "Escape" && !e.nativeEvent.isComposing) return onClose();
-    if (e.key !== "Tab" || wide) return;
+    if (e.key === "Escape" && !e.nativeEvent.isComposing) return large ? setLarge(false) : onClose();
+    if (e.key !== "Tab" || (wide && !large)) return;
     const stops = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea")]
       .filter((el) => !el.matches(":disabled"));
     const at = document.activeElement;
@@ -50,42 +60,55 @@ export function ChatPanel({ chat, online, onClose }: { chat: Chat; online: boole
   const ready = status !== null && status !== "failed" && status.available;
   const setting = ready && (settings || status.hint === null);
   return (
-    <section className="chat" role="dialog" aria-modal={!wide} aria-label="Chat" tabIndex={-1} ref={box}
-             onKeyDown={keys}>
-      <div className="chat-head">
-        <h2>{setting ? "Chat settings" : "Game Master"}</h2>
-        {ready && !setting && (
-          <button type="button" className="round" aria-label="New chat" title="New chat" disabled={chat.messages.length === 0 && !chat.busy && !chat.error} onClick={chat.reset}>
-            <SquarePen size={18} aria-hidden="true" />
-          </button>
-        )}
-        {ready && status.hint !== null && (
-          <button type="button" className="round" aria-label="Chat settings" title="Chat settings" aria-pressed={settings} onClick={() => {
-            setSettings(!settings);
-            void load(); // what it has cost by now
-          }}>
-            <Settings size={18} aria-hidden="true" />
-          </button>
-        )}
-        <button type="button" className="round" aria-label="Close the chat" onClick={onClose}><X size={20} aria-hidden="true" /></button>
-      </div>
-      {status === null && <p className="hint chat-body">Loading…</p>}
-      {status === "failed" && <p className="error chat-body" role="alert">The chat needs a connection.</p>}
-      {status !== null && status !== "failed" && !status.available && <p className="hint chat-body">The chat isn't set up on this server yet.</p>}
-      {setting && <ChatSettings status={status} onChanged={load} onForget={chat.reset} onDone={() => setSettings(false)} />}
-      {ready && !setting && <Conversation chat={chat} online={online} />}
-    </section>
+    <>
+      {large && <div className="chat-veil" onClick={() => setLarge(false)} />}
+      <section className={large ? "chat large" : "chat"} role="dialog" aria-modal={!wide || large} aria-label="Chat" tabIndex={-1} ref={box}
+               onKeyDown={keys}>
+        <div className="chat-head">
+          <h2>{setting ? "Chat settings" : "Game Master"}</h2>
+          {ready && !setting && (
+            <button type="button" className="round" aria-label="New chat" title="New chat" disabled={chat.messages.length === 0 && !chat.busy && !chat.error} onClick={chat.reset}>
+              <SquarePen size={18} aria-hidden="true" />
+            </button>
+          )}
+          {ready && status.hint !== null && (
+            <button type="button" className="round" aria-label="Chat settings" title="Chat settings" aria-pressed={settings} onClick={() => {
+              setSettings(!settings);
+              void load(); // what it has cost by now
+            }}>
+              <Settings size={18} aria-hidden="true" />
+            </button>
+          )}
+          {wide && (
+            <button type="button" className="round" aria-label={large ? "Make the chat smaller" : "Make the chat larger"} title={large ? "Smaller" : "Larger"} onClick={() => setLarge(!large)}>
+              {large ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
+            </button>
+          )}
+          <button type="button" className="round" aria-label="Close the chat" onClick={onClose}><X size={20} aria-hidden="true" /></button>
+        </div>
+        {status === null && <p className="hint chat-body">Loading…</p>}
+        {status === "failed" && <p className="error chat-body" role="alert">The chat needs a connection.</p>}
+        {status !== null && status !== "failed" && !status.available && <p className="hint chat-body">The chat isn't set up on this server yet.</p>}
+        {setting && <ChatSettings status={status} onChanged={load} onForget={chat.reset} onDone={() => setSettings(false)} />}
+        {ready && !setting && <Conversation chat={chat} online={online} />}
+      </section>
+    </>
   );
 }
 
 export function Conversation({ chat, online }: { chat: Chat; online: boolean }) {
   const [draft, setDraft] = useState("");
-  const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true); // else they've scrolled up to read, and the words that come don't pull them down
   const lines = chatLines(chat.messages, chat.asked);
 
-  useEffect(() => {
-    void end.current?.scrollIntoView({ block: "end" }); // newer browsers answer a promise, which isn't a cleanup
-  }, [chat.messages, chat.saying, chat.pending, chat.error]);
+  function follow() {
+    if (log.current && atEnd.current) log.current.scrollTop = log.current.scrollHeight;
+  }
+  useLayoutEffect(() => {
+    if (chat.saying) atEnd.current = true;
+    follow();
+  }, [chat.messages, chat.saying, chat.pending, chat.error, chat.busy]);
 
   function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -97,7 +120,10 @@ export function Conversation({ chat, online }: { chat: Chat; online: boolean }) 
 
   return (
     <>
-      <div className="chat-body chat-log" role="log" aria-busy={chat.busy}>
+      <div className="chat-body chat-log" role="log" aria-busy={chat.busy} ref={log} onScroll={(e) => {
+        const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+        atEnd.current = scrollHeight - scrollTop - clientHeight < 40;
+      }}>
         {lines.length === 0 && !chat.saying && (
           <div className="chat-start">
             <p className="hint">I can see your own lists and your Quest. I ask before I change anything.</p>
@@ -112,7 +138,7 @@ export function Conversation({ chat, online }: { chat: Chat; online: boolean }) 
           </p>
         ) : <Bubble key={line.key} who={line.who} text={line.text} />)}
         {chat.saying && <Bubble who="me" text={chat.saying} />}
-        {chat.busy && <p className="chat-thinking hint" role="status">Thinking…</p>}
+        {chat.busy && <Writing live={chat.live} onMore={follow} />}
         {!chat.busy && chat.pending.length > 0 && <Changes key={chat.pending[0].id} pending={chat.pending} online={online} onAnswer={(approvals) => chat.say({ approvals })} />}
         {chat.error && (
           <div className="chat-error">
@@ -121,7 +147,6 @@ export function Conversation({ chat, online }: { chat: Chat; online: boolean }) 
           </div>
         )}
         {isLong(chat.messages) && <p className="hint">This chat is getting long, and each message sends all of it. A new one costs less.</p>}
-        <div ref={end} />
       </div>
       <form className="chat-form" onSubmit={submit}>
         <textarea value={draft} rows={1} maxLength={4000} aria-label="Message" placeholder={online ? "Ask about your tasks" : "Needs a connection"} disabled={!online}
@@ -133,6 +158,18 @@ export function Conversation({ chat, online }: { chat: Chat; online: boolean }) 
           }} />
         <button type="submit" className="primary add" aria-label="Send" disabled={!online || chat.busy || !draft.trim()}><Send size={18} aria-hidden="true" /></button>
       </form>
+    </>
+  );
+}
+
+// The answer as it's written.
+function Writing({ live, onMore }: { live: Live; onMore: () => void }) {
+  const { bubbles, writing } = useSyncExternalStore(live.subscribe, live.get, live.get);
+  useLayoutEffect(onMore, [bubbles, writing]);
+  return (
+    <>
+      {bubbles.map((text, i) => <Bubble key={i} who="ai" text={i === bubbles.length - 1 ? tidy(text) : text} />)}
+      {!writing && <p className="chat-thinking hint" role="status">Thinking…</p>}
     </>
   );
 }

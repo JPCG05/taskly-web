@@ -389,7 +389,8 @@ one pass by hand.
 The sparkles in the header open a small chat with an AI about your own tasks: a morning brief, planning or
 closing the day, breaking something big into steps, adding and moving tasks. Each person picks theirs in the chat's
 settings (the gear) and brings **their own API key**, so each pays for their own; the settings show about how much
-this month. You can set up several and switch; a switch starts a new chat.
+this month. You can set up several and switch; a switch starts a new chat. On a computer the button with two arrows
+makes the window large, in the middle of the page.
 
 | Chat with | Models (the first is the default) | Where the key comes from |
 |---|---|---|
