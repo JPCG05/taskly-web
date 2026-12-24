@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     # The background sync. Tests turn it off and run a pass themselves.
     google_worker: bool = True
 
-    # The chat (ai_routes.py). A Fernet key that encrypts each person's own Claude API key; empty: no chat.
+    # The chat (ai_routes.py). A Fernet key that encrypts each person's own API keys; empty: no chat.
     # Not GOOGLE_TOKEN_KEY, so either can change alone. Make one with: python -m taskly.ai new-key
     ai_keys_key: str = ""
 

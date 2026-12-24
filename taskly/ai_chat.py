@@ -1,5 +1,6 @@
-"""The chat inside Taskly: Claude, on the person's own key (ai.py), with the same tools agents get at /mcp
-(mcp_server.py) and Taskly's skills (skill_library.py).
+"""The chat inside Taskly: Claude, Gemini or ChatGPT on the person's own key, or a model on their own computer (ai.py,
+ai_providers.py), with the same tools agents get at /mcp (mcp_server.py) and Taskly's skills (skill_library.py). The
+rules are the same whichever it is; "Claude" below stands for any of them.
 
 What must stay true:
 - **Nothing changes without the person's yes.** Reading tools run by themselves. A tool that writes stops the
@@ -13,7 +14,10 @@ What must stay true:
   the same instructions and tools before them: so SYSTEM and the tools are the same for everyone, the date goes in
   each message, and nothing already sent is edited.
 - **An approved change runs once.** The page may send the same request again after a lost connection, so each call's
-  result is remembered by its id (in memory: one process), and a person's requests run one at a time."""
+  result is remembered by its id (in memory: one process), and a person's requests run one at a time.
+- **A model on the person's computer is asked by the page**, since the server can't reach it: `reply` answers with
+  `ask`, the request to send it, and the page comes back with the conversation and the model's `answer`. Everything
+  else stays here: what it may see, which changes need a yes, and running them."""
 
 import asyncio
 import json
@@ -23,16 +27,14 @@ from collections import OrderedDict
 from contextlib import closing
 from datetime import date
 
-import anthropic
 import anyio
 from mcp.server.mcpserver.exceptions import ToolError
 
-from . import ai, db, game, mcp_server, skill_library, tasks
+from . import ai, ai_providers, db, game, mcp_server, skill_library, tasks
 
 log = logging.getLogger("taskly.chat")
 
-MAX_STEPS = 10  # calls to Claude for one message
-MAX_TOKENS = 8_000
+MAX_STEPS = 10  # answers for one message
 MAX_RESULT = 60_000  # characters of one tool's answer
 REMEMBERED = 2_000  # results of approved calls
 
@@ -392,16 +394,22 @@ def _calls(messages: list[dict]) -> list[dict]:
     return [block for block in messages[-1]["content"] if block["type"] == "tool_use"]
 
 
-def _without_thinking(messages: list[dict]) -> list[dict]:
-    return [{**message, "content": [b for b in message["content"] if b["type"] not in ("thinking", "redacted_thinking")]}
-            for message in messages]
+def _steps(messages: list[dict]) -> int:
+    """How many answers there have been since the person last wrote."""
+    count = 0
+    for message in reversed(messages):
+        if message["role"] == "assistant":
+            count += 1
+        elif any(block["type"] == "text" for block in message["content"]):
+            break
+    return count
 
 
 class Chat:
     def __init__(self, settings, agents):
         self.settings = settings
         self.agents = agents  # the MCP server: its tools are the chat's
-        self.transport = None  # tests hand in one that answers as Claude
+        self.transport = None  # tests hand in one that answers as the provider
         self._tools: list[dict] | None = None
         self._ran: OrderedDict[tuple[int, str, str], tuple[str, bool]] = OrderedDict()
         self._locks: dict[int, asyncio.Lock] = {}
@@ -412,14 +420,6 @@ class Chat:
             self._tools = [_offered(known[name]) for name in READS + WRITES]
         return self._tools
 
-    async def check_key(self, key: str) -> None:
-        """Asks Claude about a model, which costs nothing. A Problem when the key doesn't work."""
-        try:
-            async with ai.client(key, self.transport) as client:
-                await client.models.retrieve(ai.DEFAULT_MODEL)
-        except anthropic.AnthropicError as error:
-            raise ai.explain(error) from None
-
     async def _db(self, work):
         def run():
             with closing(db.connect(self.settings.db_path)) as conn:
@@ -427,19 +427,22 @@ class Chat:
         return await anyio.to_thread.run_sync(run)
 
     async def reply(self, user: dict, messages: list[dict], text: str | None, approvals: dict[str, bool],
-                    now: str, today: str) -> dict:
-        """{messages, pending, error}: the whole conversation after this turn; the changes waiting for a yes, each
-        {id, title, details}; and what went wrong, if something did (the conversation then goes on from there).
-        `now` is the person's date and time in words, `today` their date."""
+                    now: str, today: str, began: str = "claude", answer: dict | None = None) -> dict:
+        """{messages, provider, pending, error, ask}: the whole conversation after this turn, and whose it is; the
+        changes waiting for a yes, each {id, title, details}; what went wrong, if something did (the conversation then goes on from there); and,
+        for a model on the person's computer, what the page should ask it now. `now` is the person's date and time in
+        words, `today` their date, `began` the provider the conversation is with, `answer` what their own model said to the last `ask`."""
         lock = self._locks.setdefault(user["id"], asyncio.Lock())
         async with lock:
-            return await self._reply(user, messages, text, approvals, now, today)
+            account = await self._db(lambda conn: ai.account(conn, user["id"]))
+            if account is None:
+                raise ai.Problem("Choose an AI in the chat's settings first.", key=True)
+            if messages and began != account["provider"]:  # chosen on another device, say
+                raise ai.Problem("You chat with another AI now. Start a new chat to go on with it.")
+            return {"pending": [], "error": None, "ask": None, "provider": account["provider"],
+                    **await self._reply(user, account, messages, text, approvals, now, today, answer)}
 
-    async def _reply(self, user, messages, text, approvals, now, today) -> dict:
-        account = await self._db(lambda conn: ai.account(conn, user["id"]))
-        if account is None:
-            raise ai.Problem("Add your Claude API key first.", key=True)
-        key = ai.unseal(self.settings.ai_keys_key, account["sealed_key"])
+    async def _reply(self, user, account, messages, text, approvals, now, today, answer) -> dict:
         said = [{"type": "text", "text": f"<now>{now}</now>"}, {"type": "text", "text": text}] if text else []
 
         calls = _calls(messages)
@@ -449,53 +452,41 @@ class Chat:
         elif said:
             messages = _said(messages, said)
         elif messages[-1]["role"] == "assistant":  # answered already: nothing to try again
-            return {"messages": messages, "pending": [], "error": None}
+            return {"messages": messages}
+        return await self._talk(user, account, messages, today, answer if not calls and not said else None)
 
-        async with ai.client(key, self.transport) as client:
-            return await self._talk(client, user, account["model"], messages, today)
-
-    async def _talk(self, client, user, model: str, messages: list[dict], today: str) -> dict:
-        """Claude's answers, and its reading in between, until it's done, wants a yes, or something fails."""
-        for _ in range(MAX_STEPS):
-            try:
-                answer = await self._ask(client, model, messages)
-            except anthropic.AnthropicError as error:
-                log.warning("chat for user %s: %s", user["id"], type(error).__name__)
-                return {"messages": messages, "pending": [], "error": str(ai.explain(error))}
-            await self._db(lambda conn: ai.record(conn, user["id"], model, answer.usage))
-            content = [block.model_dump(mode="json", exclude_none=True) for block in answer.content]
-            stopped = answer.stop_reason
-            if stopped == "refusal":
-                return {"messages": messages, "pending": [], "error": "Claude declined to answer that. Start a new chat to go on."}
-            if stopped not in ("end_turn", "stop_sequence", "tool_use", "max_tokens") \
-                    or not any(block["type"] in ("text", "tool_use") for block in content) \
-                    or (stopped == "max_tokens" and any(block["type"] == "tool_use" for block in content)):
+    async def _talk(self, user, account: dict, messages: list[dict], today: str, answer: dict | None) -> dict:
+        """The AI's answers, and its reading in between, until it's done, wants a yes, or something fails."""
+        provider, model, name = account["provider"], account["model"], ai.name_of(account["provider"])
+        key = ai.unseal(self.settings.ai_keys_key, account["sealed_key"]) if provider != ai.LOCAL else None
+        tools = await self.tools()
+        while _steps(messages) < MAX_STEPS:
+            if provider != ai.LOCAL:
+                try:
+                    got = await ai_providers.ask(provider, key, model, SYSTEM, tools, messages, self.transport)
+                except ai.Problem as problem:
+                    log.warning("chat for user %s: %s failed", user["id"], provider)
+                    return {"messages": messages, "error": str(problem)}
+            elif answer is None:
+                return {"messages": messages, "ask": ai_providers.local_request(model, SYSTEM, tools, messages)}
+            else:
+                got, answer = ai_providers.local_answer(answer), None
+            await self._db(lambda conn: ai.record(conn, user["id"], provider, model, got.usage))
+            if got.stop == "refusal":
+                return {"messages": messages, "error": f"{name} declined to answer that. Start a new chat to go on."}
+            kinds = {block["type"] for block in got.content}
+            if got.stop == "bad" or not kinds & {"text", "tool_use"} or (got.stop == "long" and "tool_use" in kinds):
                 # Cut short in the middle of a call, or nothing said: none of it can be kept or run.
-                return {"messages": messages, "pending": [], "error": "Claude's answer was cut short. Try again."}
-            messages = [*messages, {"role": "assistant", "content": content}]
+                return {"messages": messages, "error": f"{name} gave an answer that was cut short. Try again."}
+            messages = [*messages, {"role": "assistant", "content": got.content}]
             calls = _calls(messages)
             if not calls:
-                return {"messages": messages, "pending": [], "error": None}
+                return {"messages": messages}
             pending = await self._pending(user, calls, today)
             if pending:
-                return {"messages": messages, "pending": pending, "error": None}
+                return {"messages": messages, "pending": pending}
             messages = _said(messages, await self._results(user, calls, {}, today, False))
-        return {"messages": messages, "pending": [], "error": "That took a lot of steps, so Claude stopped. Say how to go on."}
-
-    async def _ask(self, client, model: str, messages: list[dict]):
-        async def ask(history):
-            return await client.messages.create(
-                model=model, max_tokens=MAX_TOKENS, tools=await self.tools(), messages=history,
-                system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
-                cache_control={"type": "ephemeral"}, output_config={"effort": "medium"})
-        try:
-            return await ask(messages)
-        except anthropic.BadRequestError as error:
-            # Its thinking no longer fits the conversation, say after a deploy changed SYSTEM: go on without it.
-            plain = _without_thinking(messages)
-            if "thinking" not in str(error).lower() or plain == messages:
-                raise
-            return await ask(plain)
+        return {"messages": messages, "error": "That took a lot of steps, so the chat stopped. Say how to go on."}
 
     async def _pending(self, user, calls, today) -> list[dict]:
         """The writes among the calls that could run, described. One that can't is answered to Claude instead."""

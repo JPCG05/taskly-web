@@ -401,6 +401,26 @@ MIGRATIONS = [
         cost_micros   INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (user_id, day));
     """,
+    # 22: the chat with other AIs. ai_accounts gets a row per person and provider ('claude', 'gemini', 'openai', or
+    # 'local' for a model on their own computer, which has no key), each with its own model and notes choice; chosen
+    # marks the one they chat with, at most one.
+    """
+    CREATE TABLE ai_accounts_new (
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        provider   TEXT    NOT NULL,
+        chosen     INTEGER NOT NULL DEFAULT 0 CHECK (chosen IN (0, 1)),
+        sealed_key TEXT CHECK ((sealed_key IS NULL) = (provider = 'local')),
+        hint       TEXT    NOT NULL,
+        model      TEXT    NOT NULL,
+        note_lists TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(note_lists)),
+        updated_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (user_id, provider));
+    INSERT INTO ai_accounts_new (user_id, provider, chosen, sealed_key, hint, model, note_lists, updated_at)
+        SELECT user_id, 'claude', 1, sealed_key, hint, model, note_lists, updated_at FROM ai_accounts;
+    DROP TABLE ai_accounts;
+    ALTER TABLE ai_accounts_new RENAME TO ai_accounts;
+    CREATE UNIQUE INDEX one_chosen_ai ON ai_accounts (user_id) WHERE chosen = 1;
+    """,
 ]
 
 

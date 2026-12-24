@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from conftest import add_user, login, make_settings, new_list, new_task
-from taskly import admin, ai, ai_chat
+from taskly import admin, ai, ai_chat, ai_providers
 from taskly.main import create_app
 
 KEY = "sk-ant-api03-maria-secret-1234"
@@ -113,7 +113,7 @@ def test_the_key_is_checked_sealed_and_never_shown(keyed, claude, conn, caplog):
 
 
 def test_a_bad_key_is_refused_without_logging_the_page_out(client, claude, conn):
-    assert "start with sk-ant-" in client.put("/api/ai/key", json={"key": "hello"}).json()["detail"]
+    assert "start with sk-ant-" in client.put("/api/ai/key", json={"key": "hello-hello-hello-hello"}).json()["detail"]
     claude.refuse_key = True
     response = client.put("/api/ai/key", json={"key": KEY})
     assert response.status_code == 422 and "didn't accept" in response.json()["detail"]
@@ -259,7 +259,7 @@ def test_notes_go_only_for_the_lists_ticked(keyed, claude):
 
 def test_only_your_own_lists_notes_can_be_ticked(keyed, shared):
     assert keyed.patch("/api/ai", json={"note_lists": [shared.list["id"]]}).status_code == 422
-    assert keyed.patch("/api/ai", json={"model": "gpt-6"}).status_code == 422
+    assert keyed.patch("/api/ai", json={"model": "gpt-6-luna"}).status_code == 422
     assert keyed.patch("/api/ai", json={"model": "claude-sonnet-5-6"}).status_code == 204
     assert keyed.get("/api/ai").json()["model"] == "claude-sonnet-5-6"
 
@@ -358,11 +358,13 @@ def test_disabling_an_account_forgets_its_key(keyed, settings, conn, monkeypatch
 
 
 def test_what_an_answer_costs():
-    usage = lambda new, wrote=0, read=0, out=0: SimpleNamespace(
-        input_tokens=new, cache_creation_input_tokens=wrote, cache_read_input_tokens=read, output_tokens=out)
-    assert ai.cost_micros("claude-haiku-5-5", usage(10_000, 10_000, 50_000, 1_000)) == 1000 + 1250 + 500 + 500
-    assert ai.cost_micros("claude-haiku-5-5", usage(100_000, 0, 10_000)) == 50_000 + 500  # over 100,000 in all
-    assert ai.cost_micros("claude-sonnet-5-6", usage(1_000, 0, 1_000, 1_000)) == 2000 + 100 + 10_000
+    usage = ai.Usage
+    assert ai.cost_micros("claude", "claude-haiku-5-5", usage(10_000, 10_000, 50_000, 1_000)) == 1000 + 1250 + 500 + 500
+    assert ai.cost_micros("claude", "claude-haiku-5-5", usage(100_000, 0, 10_000)) == 50_000 + 500  # over 100,000 in all
+    assert ai.cost_micros("claude", "claude-sonnet-5-6", usage(1_000, 0, 1_000, 1_000)) == 2000 + 100 + 10_000
+    assert ai.cost_micros("gemini", "gemini-3.1-flash-lite", usage(100_000, 0, 100_000, 1_000)) == 25_000 + 2_500 + 1_500
+    assert ai.cost_micros("openai", "gpt-6-luna", usage(200_000, 0, 0, 1_000)) == 20_000 + 500
+    assert ai.cost_micros("local", "qwen3:8b", usage(200_000)) == 0
 
 
 def test_the_weeks_recap_leaves_out_bosses_from_other_peoples_lists(keyed, claude, shared, monkeypatch):
