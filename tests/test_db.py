@@ -524,10 +524,25 @@ def test_migration_21_keeps_everything_and_goes_with_the_account(tmp_path, monke
     migrate_to(path, 20, monkeypatch)
     with sqlite3.connect(path) as conn:
         conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
-    assert db.migrate(path) == len(db.MIGRATIONS) == 21
+    assert db.migrate(path) == len(db.MIGRATIONS) == 22
     with closing(db.connect(path)) as conn, conn:
-        conn.execute("INSERT INTO ai_accounts (user_id, sealed_key, hint, model) VALUES (1, 's', '1234', 'm')")
+        conn.execute("INSERT INTO ai_accounts (user_id, provider, sealed_key, hint, model) VALUES (1, 'claude', 's', '1234', 'm')")
         conn.execute("INSERT INTO ai_usage (user_id, day) VALUES (1, '2026-12-23')")
         conn.execute("DELETE FROM users")
         for table in ("ai_accounts", "ai_usage"):
             assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_migration_22_keeps_each_claude_key_as_the_one_chosen(tmp_path, monkeypatch):
+    path = str(tmp_path / "taskly.db")
+    migrate_to(path, 21, monkeypatch)
+    with sqlite3.connect(path) as conn:
+        conn.execute("INSERT INTO users (username, password_hash) VALUES ('maria', 'x')")
+        conn.execute("INSERT INTO ai_accounts (user_id, sealed_key, hint, model, note_lists) VALUES (1, 's', '1234', 'm', '[\"a\"]')")
+    db.migrate(path)
+    with closing(db.connect(path)) as conn, conn:
+        row = dict(conn.execute("SELECT * FROM ai_accounts").fetchone())
+        assert (row["provider"], row["chosen"], row["sealed_key"], row["hint"], row["model"], row["note_lists"]) == \
+            ("claude", 1, "s", "1234", "m", '["a"]')
+        with pytest.raises(sqlite3.IntegrityError):  # one chosen at a time
+            conn.execute("INSERT INTO ai_accounts (user_id, provider, chosen, sealed_key, hint, model) VALUES (1, 'gemini', 1, 's', '', 'm')")

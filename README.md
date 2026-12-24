@@ -386,24 +386,41 @@ one pass by hand.
 
 ## The chat
 
-The sparkles in the header open a small chat with Claude about your own tasks: a morning brief, planning or
-closing the day, breaking something big into steps, adding and moving tasks. It runs on **your own Claude API
-key**, so each person pays for their own (with Haiku, the default, usually well under a cent a message; the
-chat's settings show about how much this month).
+The sparkles in the header open a small chat with an AI about your own tasks: a morning brief, planning or
+closing the day, breaking something big into steps, adding and moving tasks. Each person picks theirs in the chat's
+settings (the gear) and brings **their own API key**, so each pays for their own; the settings show about how much
+this month. You can set up several and switch; a switch starts a new chat.
 
-**Using it.** Make a key at [platform.claude.com](https://platform.claude.com/settings/keys) and add a little credit
-there (Claude's Max, Ultra and Team plans
-[include some each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans),
-claimed in Claude's billing settings; Free and Pro don't), then paste it into the chat. In its settings (the gear) you
-pick the model, Haiku or Sonnet, tick the lists whose notes Claude may read (none at first), and replace or remove the
-key.
+| Chat with | Models (the first is the default) | Where the key comes from |
+|---|---|---|
+| Claude | Haiku 5.5, Sonnet 5.6 | [platform.claude.com](https://platform.claude.com/settings/keys), with a little credit. Claude's Max, Ultra and Team plans [include some each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans); Free and Pro don't |
+| Gemini | 3.1 Flash-Lite, 3.8 Flash | [aistudio.google.com](https://aistudio.google.com/apikey), **free up to Google's limits**, which start again at midnight Pacific time |
+| ChatGPT | GPT-6 Luna, GPT-6.1 Terra | [platform.openai.com](https://platform.openai.com/api-keys), with a little credit. ChatGPT's Pro and Business plans [include some](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions); Free and Plus don't |
+| On this computer | any model in [Ollama](https://ollama.com) that can use tools | no key, free |
 
-- **Claude asks before it changes anything.** Each change shows as a card saying what it would do, and happens only
+With a free Gemini key Google [may use what is sent](https://ai.google.dev/gemini-api/terms) to improve its products,
+and people there may read it; with billing on it doesn't. Its terms also ask for a paid key in Europe and the UK.
+
+**A model on your own computer.** Taskly's server can't reach your computer, so the page does: it asks Ollama at
+`http://127.0.0.1:11434` and hands the answer to the server, which keeps the same rules. It works only in the browser
+on that computer (Chrome, Edge or Firefox; not Safari, and not your phone), and small models make more mistakes.
+
+1. Install [Ollama](https://ollama.com/download) and get a model that can use tools: `ollama pull qwen3:8b` (about
+   5 GB; best with 12 GB of graphics memory or more, since the chat needs a long context).
+2. Let the site use it, then quit Ollama and start it again. Windows: `setx OLLAMA_ORIGINS https://<site>`. Mac:
+   `launchctl setenv OLLAMA_ORIGINS https://<site>` (again after a restart of the Mac). Linux: `systemctl edit
+   ollama.service`, with `Environment="OLLAMA_ORIGINS=https://<site>"` under `[Service]`.
+3. In the chat's settings pick "On this computer", then "Find my models", and allow it when the browser asks.
+
+In the settings you also tick the lists whose notes that AI may read (none at first, and each AI has its own ticks).
+
+- **It asks before it changes anything.** Each change shows as a card saying what it would do, and happens only
   after your yes.
 - **It sees only the lists you own**, never the ones other people share with you, nor quests and bosses made from
   them. A day with an open quest from such a list has to be closed on the Quest.
 - It can't delete or rename lists, change the game's settings, search the web, or see your email or calendar.
-- The conversation is kept only in the open page. A person can send 100 messages a day.
+- The conversation is kept only in the open page. A person can send 100 messages a day
+  (no limit with a model of their own).
 
 **Setting it up (once).** Off until this is in `.env` on the VM (`~/taskly/.env`), then `docker compose up -d`
 in `~/taskly`:
@@ -592,8 +609,9 @@ taskly/
   gcal.py       Google's side of Google Calendar: sign-in (PKCE), tokens, the Calendar API calls
   calendar_sync.py   Google Calendar: the stored connection (token encrypted), each list's calendar, and the sync pass the app runs in the background
   google_routes.py   /api/google: connect, the callback, disconnect, each list's calendar
-  ai.py         the chat's Claude account: each person's API key (encrypted), the models' prices and what was used
-  ai_chat.py    the chat: what Claude may see and do, the changes to approve, and the talk with Claude
+  ai.py         the chat's AI accounts: each person's API keys (encrypted), the models' prices and what was used
+  ai_providers.py  talking to Claude, Gemini and ChatGPT, and the requests for a model on the person's computer
+  ai_chat.py    the chat: what the AI may see and do, the changes to approve, and the talk with it
   ai_routes.py  /api/ai: the key, the choices, the messages
   skills/, skill_library.py   the skills agents and the chat use, and how /mcp offers them
   mcp_server.py /mcp: the MCP tools, and the guard that checks the bearer token

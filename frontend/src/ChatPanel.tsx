@@ -1,10 +1,12 @@
-// The chat window, from the header's sparkles: Claude on the person's own API key, about their own lists and Quest.
-// Beside the page when wide (the page stays usable), over all of it on a phone. A change Claude wants to make shows
-// as a card, in the server's words, and is made only after a yes. Without a key it opens on its settings.
+// The chat window, from the header's sparkles: Claude, Gemini or ChatGPT on the person's own API key,
+// or a model on their computer, about their own lists and Quest.
+// Beside the page when wide (the page stays usable), over all of it on a phone. A change it wants to make shows
+// as a card, in the server's words, and is made only after a yes. With no AI chosen it opens on its settings.
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Check, ChevronDown, Send, Settings, SquarePen, X } from "lucide-react";
 import { ApiError } from "./api";
-import { chatLines, chatStatus, chooseChat, isLong, MODELS, paragraphs, removeKey, saveKey, spentText, type ChatModel, type ChatStatus, type Pending } from "./chat";
+import { chatLines, chatStatus, chooseChat, isLong, paragraphs, providerOf, PROVIDERS, removeKey, saveKey, saveLocal, spentText, type ChatStatus, type KeyProvider, type Pending, type Provider, type ProviderId } from "./chat";
+import { checkLocalModel, LocalError, localModels } from "./localModel";
 import type { Chat } from "./useChat";
 import { useWide } from "./useWide";
 
@@ -135,7 +137,7 @@ export function Conversation({ chat, online }: { chat: Chat; online: boolean }) 
   );
 }
 
-function Bubble({ who, text }: { who: "me" | "claude"; text: string }) {
+function Bubble({ who, text }: { who: "me" | "ai"; text: string }) {
   if (who === "me") return <p className="bubble mine">{text}</p>;
   return (
     <div className="bubble">
@@ -149,7 +151,7 @@ function Bubble({ who, text }: { who: "me" | "claude"; text: string }) {
   );
 }
 
-// What Claude wants to change: one yes or no, or with several a box for each.
+// What the AI wants to change: one yes or no, or with several a box for each.
 export function Changes({ pending, online, onAnswer }: { pending: Pending[]; online: boolean; onAnswer: (approvals: Record<string, boolean>) => void }) {
   const [off, setOff] = useState<string[]>([]);
   const several = pending.length > 1;
@@ -182,12 +184,13 @@ export function Changes({ pending, online, onAnswer }: { pending: Pending[]; onl
 type SettingsProps = { status: ChatStatus; onChanged: () => Promise<void>; onForget: () => void; onDone: () => void };
 
 export function ChatSettings({ status, onChanged, onForget, onDone }: SettingsProps) {
-  const [key, setKey] = useState("");
+  const [picked, setPicked] = useState<ProviderId | null>(status.provider); // the one shown: chosen, or being set up
   const [replacing, setReplacing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const asking = status.hint === null || replacing;
+  const about = picked && providerOf(picked);
+  const chosen = picked !== null && picked === status.provider;
 
   async function act(request: () => Promise<unknown>): Promise<boolean> {
     setBusy(true);
@@ -197,66 +200,81 @@ export function ChatSettings({ status, onChanged, onForget, onDone }: SettingsPr
       await onChanged();
       return true;
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "That needs a connection.");
+      setError(e instanceof ApiError || e instanceof LocalError ? e.message : "That needs a connection.");
       return false;
     } finally {
       setBusy(false);
     }
   }
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!(await act(() => saveKey(key)))) return;
-    setKey("");
+  // One set up before is chosen at once; the others ask for a key, or for a model, first. Another AI can't go on
+  // with this one's conversation, nor another account of the same one.
+  async function pick(id: ProviderId) {
+    const before = picked;
+    setPicked(id);
     setReplacing(false);
-    onForget(); // another account can't go on with this one's conversation
+    setConfirming(false);
+    setError("");
+    if (id === status.provider || status.saved[id] === undefined) return;
+    if (await act(() => chooseChat({ provider: id }))) onForget();
+    else setPicked(before);
+  }
+
+  async function setUp(request: () => Promise<unknown>) {
+    if (!(await act(request))) return;
+    setReplacing(false);
+    onForget();
     onDone();
   }
 
   return (
     <div className="chat-body chat-settings">
-      {status.hint === null && <p>Chat with Claude about your tasks, using your own Claude API key.</p>}
-      {asking ? (
-        <form className="stack" onSubmit={(e) => void submit(e)}>
-          <label>
-            Claude API key
-            <input type="password" value={key} autoComplete="off" spellCheck={false} placeholder="sk-ant-…" onChange={(e) => setKey(e.target.value)} />
+      <fieldset className="chat-providers" disabled={busy}>
+        <legend>Chat with</legend>
+        {PROVIDERS.map(({ id, name, about }) => (
+          <label key={id}>
+            <input type="radio" name="chat-provider" checked={picked === id} onChange={() => void pick(id)} />
+            <span>{name}{status.saved[id] !== undefined && <Check size={14} aria-label="(set up)" />}<small>{about}</small></span>
           </label>
-          <p className="hint">
-            Make one at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a> and add a
-            little credit there. Claude's Max, Ultra and Team plans include API credit you can claim; Free and Pro don't. The key is stored encrypted and never shown again.
-          </p>
-          <div className="row">
-            <button type="submit" className="primary" disabled={busy || !key.trim()}>{busy ? "Checking…" : "Save key"}</button>
-            {replacing && <button type="button" className="text" onClick={() => setReplacing(false)}>Cancel</button>}
-          </div>
-        </form>
+        ))}
+      </fieldset>
+      {about && !(busy && !chosen && status.saved[about.id] !== undefined) && (!chosen || replacing ? (
+        about.key
+          ? <KeyForm key={about.id} provider={about} busy={busy} onSave={(key) => void setUp(() => saveKey(about.id as KeyProvider, key))} onCancel={replacing ? () => setReplacing(false) : undefined} />
+          : <LocalForm busy={busy} act={act} onSave={(model) => void setUp(() => checkLocalModel(model).then(() => saveLocal(model)))} onCancel={replacing ? () => setReplacing(false) : undefined} />
       ) : confirming ? (
         <div className="row confirm">
-          <span>Remove your key? The chat stops until you add one.</span>
-          <button type="button" className="primary" disabled={busy} onClick={() => void act(removeKey).then((gone) => gone && onForget())}>Remove</button>
+          <span>{about.key ? `Remove your ${about.key.label}?` : "Stop using this model?"} The chat stops until you choose an AI.</span>
+          <button type="button" className="primary" disabled={busy} onClick={() => void act(() => removeKey(about.id)).then((gone) => {
+            if (!gone) return;
+            onForget();
+            setPicked(null);
+            setConfirming(false);
+          })}>Remove</button>
           <button type="button" className="text" onClick={() => setConfirming(false)}>Cancel</button>
         </div>
       ) : (
         <div className="row">
-          <span>Your key ends in <b>{status.hint}</b></span>
-          <button type="button" className="text" onClick={() => setReplacing(true)}>Replace</button>
+          {about.key ? <span>Your key ends in <b>{status.hint}</b></span> : <span>Your model is <b>{status.model}</b></span>}
+          <button type="button" className="text" onClick={() => setReplacing(true)}>{about.key ? "Replace" : "Change"}</button>
           <button type="button" className="text" onClick={() => setConfirming(true)}>Remove</button>
         </div>
-      )}
+      ))}
       {error && <p className="error" role="alert">{error}</p>}
-      {status.hint !== null && (
+      {chosen && about && (
         <>
-          <p className="hint">{spentText(status.usage)}</p>
-          <label className="stack">
-            Model
-            <span className="select">
-              <select value={status.model} disabled={busy} onChange={(e) => void act(() => chooseChat({ model: e.target.value as ChatModel })).then((ok) => ok && onForget())}>
-                {MODELS.map(({ model, label }) => <option key={model} value={model}>{label}</option>)}
-              </select>
-              <ChevronDown size={16} aria-hidden="true" />
-            </span>
-          </label>
+          <p className="hint">{spentText(status.usage, about.id)}</p>
+          {about.models.length > 0 && (
+            <label className="stack">
+              Model
+              <span className="select">
+                <select value={status.model} disabled={busy} onChange={(e) => void act(() => chooseChat({ provider: about.id, model: e.target.value })).then((ok) => ok && onForget())}>
+                  {about.models.map(({ model, label }) => <option key={model} value={model}>{label}</option>)}
+                </select>
+                <ChevronDown size={16} aria-hidden="true" />
+              </span>
+            </label>
+          )}
           <fieldset disabled={busy}>
             <legend>Notes it may read</legend>
             {status.my_lists.map((list) => {
@@ -264,7 +282,7 @@ export function ChatSettings({ status, onChanged, onForget, onDone }: SettingsPr
               const next = on ? status.note_lists.filter((id) => id !== list.id) : [...status.note_lists, list.id];
               return (
                 <label key={list.id}>
-                  <input type="checkbox" checked={on} onChange={() => void act(() => chooseChat({ note_lists: next })).then((ok) => ok && on && onForget())} />
+                  <input type="checkbox" checked={on} onChange={() => void act(() => chooseChat({ provider: about.id, note_lists: next })).then((ok) => ok && on && onForget())} />
                   {list.name}
                 </label>
               );
@@ -272,10 +290,80 @@ export function ChatSettings({ status, onChanged, onForget, onDone }: SettingsPr
           </fieldset>
         </>
       )}
-      <p className="hint">
-        Sent to Anthropic when you chat: your messages, the tasks of the lists you own (titles, dates, steps), your Quest, and
-        the notes of the lists ticked{status.hint === null ? " in these settings (none at first)" : ""}. Never lists other people share with you. Taskly doesn't keep the conversation.
-      </p>
+      {about && (
+        <p className="hint">
+          {about.company ? `Sent to ${about.company} when you chat` : "Your model gets, through Taskly's server and this page"}: your messages, the tasks of the lists you own (titles, dates, steps), your Quest, and
+          the notes of the lists ticked{chosen ? "" : " in these settings (none at first)"}. Never lists other people share with you.{" "}
+          {about.company ? "" : "No AI company gets any of it. "}Taskly doesn't keep the conversation.
+        </p>
+      )}
     </div>
+  );
+}
+
+function KeyForm({ provider, busy, onSave, onCancel }: { provider: Provider; busy: boolean; onSave: (key: string) => void; onCancel?: () => void }) {
+  const [key, setKey] = useState("");
+  const about = provider.key!;
+  return (
+    <form className="stack" onSubmit={(e) => {
+      e.preventDefault();
+      onSave(key);
+    }}>
+      <label>
+        {about.label}
+        <input type="password" value={key} autoComplete="off" spellCheck={false} placeholder={about.placeholder} onChange={(e) => setKey(e.target.value)} />
+      </label>
+      <p className="hint">Make one at <a href={about.url} target="_blank" rel="noreferrer">{about.site}</a>. {about.hint} Taskly stores the key encrypted and never shows it again.</p>
+      <div className="row">
+        <button type="submit" className="primary" disabled={busy || !key.trim()}>{busy ? "Checking…" : "Save key"}</button>
+        {onCancel && <button type="button" className="text" onClick={onCancel}>Cancel</button>}
+      </div>
+    </form>
+  );
+}
+
+// Finds the models in this computer's Ollama. Looking is a press, since the browser then asks to reach the computer.
+function LocalForm({ busy, act, onSave, onCancel }: { busy: boolean; act: (request: () => Promise<unknown>) => Promise<boolean>; onSave: (model: string) => void; onCancel?: () => void }) {
+  const [models, setModels] = useState<string[] | null>(null);
+  const [model, setModel] = useState("");
+  const origin = window.location.origin;
+  return (
+    <form className="stack" onSubmit={(e) => {
+      e.preventDefault();
+      onSave(model);
+    }}>
+      <ol className="hint chat-steps">
+        <li>Install <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a> on this computer.</li>
+        <li>Get a model that can use tools. In a terminal: <code>ollama pull qwen3:8b</code> (about 5 GB; best with 12 GB of graphics memory or more).</li>
+        <li>
+          Let this site use it, then quit Ollama and start it again.
+          <br />Windows: <code>setx OLLAMA_ORIGINS {origin}</code>
+          <br />Mac: <code>launchctl setenv OLLAMA_ORIGINS {origin}</code>
+        </li>
+        <li>Find it here, and say yes if your browser asks about your local network or this device.</li>
+      </ol>
+      {models !== null && models.length === 0 && <p className="error" role="alert">Ollama is running but has no models yet. Do step 2, then look again.</p>}
+      {models !== null && models.length > 0 && (
+        <label>
+          Model
+          <span className="select">
+            <select value={model} disabled={busy} onChange={(e) => setModel(e.target.value)}>
+              {models.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+            <ChevronDown size={16} aria-hidden="true" />
+          </span>
+        </label>
+      )}
+      <p className="hint">It works in Chrome, Edge or Firefox on this computer only. On your phone, choose another AI.</p>
+      <div className="row">
+        {model && <button type="submit" className="primary" disabled={busy}>Use this model</button>}
+        <button type="button" className={model ? "text" : "primary"} disabled={busy} onClick={() => void act(async () => {
+          const found = await localModels();
+          setModels(found);
+          setModel(found[0] ?? "");
+        })}>{busy ? "Looking…" : model ? "Look again" : "Find my models"}</button>
+        {onCancel && <button type="button" className="text" onClick={onCancel}>Cancel</button>}
+      </div>
+    </form>
   );
 }

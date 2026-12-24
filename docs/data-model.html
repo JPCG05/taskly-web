@@ -181,7 +181,7 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
   <p class="lede">What the server keeps in its one SQLite file, how the tables point at each other, and what a phone keeps of it.</p>
   <dl class="facts">
     <div><dt>File</dt><dd><code>/data/taskly.db</code> (<code>~/taskly/data</code> on the VM)</dd></div>
-    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 21</code></dd></div>
+    <div><dt>Schema</dt><dd><code>PRAGMA user_version = 22</code></dd></div>
     <div><dt>Journal</dt><dd><code>journal_mode = WAL</code></dd></div>
     <div><dt>Foreign keys</dt><dd><code>ON</code>, set on every connection</dd></div>
     <div><dt>Times</dt><dd><code>2026-09-28T12:00:00Z</code>: UTC text, set by SQLite</dd></div>
@@ -213,7 +213,8 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
         <button type="button" data-version="18" aria-pressed="false">18 · reminders</button>
         <button type="button" data-version="19" aria-pressed="false">19 · Quests list</button>
         <button type="button" data-version="20" aria-pressed="false">20 · both ways</button>
-        <button type="button" data-version="21" aria-pressed="true">21 · the chat</button>
+        <button type="button" data-version="21" aria-pressed="false">21 · the chat</button>
+        <button type="button" data-version="22" aria-pressed="true">22 · more AIs</button>
       </div>
     </div>
     <p class="version-note" id="version-note"></p>
@@ -398,7 +399,7 @@ button:focus-visible, .src:focus-visible { outline: 2px solid var(--accent); out
 // The schema as data. The page and docs/data-model.svg are both drawn from it.
 // since/until: the schema versions (PRAGMA user_version) a table, column or reference exists in.
 const MODEL = {
-  version: 21,
+  version: 22,
   // From schema 4 the OAuth tables need a band below the others, from schema 12 the Quest tables another, and
   // from schema 17 Google Calendar's a third.
   canvas: { width: 1160, height: 700, tall: { since: 4, height: 1210 }, taller: { since: 12, height: 2600 },
@@ -425,7 +426,8 @@ const MODEL = {
     18: { text: "Reminders as notifications: `push_subscriptions` (one per device that turned them on), `reminder_settings`, `reminders_sent` (so nothing goes twice) and `server_keys` (the server's push key). Nothing existing changed." },
     19: { text: "`lists.kind`: `'quests'` marks a person's own Quests list, where new quests go and whose calendar shows every quest; it can't be renamed or deleted, and an owner has at most one. Every list there was stays ordinary." },
     20: { text: "Google Calendar both ways: `calendar_events.agreed` (what both sides last had, so a change on one side can be told from one on the other) and `calendar_syncs` (where reading each calendar's changes left off). Existing events have no `agreed`: Taskly's fields count as agreed." },
-    21: { text: "The current schema. The chat, on each person's own Claude API key: `ai_accounts` (the key, encrypted with a key kept outside the database, and their choices) and `ai_usage` (what it used each day). Conversations aren't stored. Nothing existing changed." },
+    21: { text: "The chat, on each person's own Claude API key: `ai_accounts` (the key, encrypted with a key kept outside the database, and their choices) and `ai_usage` (what it used each day). Conversations aren't stored. Nothing existing changed." },
+    22: { text: "The current schema. The chat with other AIs: `ai_accounts` has a row per person and provider (`claude`, `gemini`, `openai`, or `local` for a model on their own computer), each with its own key, model and notes choice, and `chosen` marks the one they chat with. The Claude keys there were stay, chosen." },
   },
   tables: [
     {
@@ -859,7 +861,7 @@ const MODEL = {
       code: "`calendar_sync.read_changes`",
     },
     {
-      id: "ai_usage", since: 21, x: 824, y: 3110,
+      id: "ai_usage", since: 21, x: 824, y: 3142,
       short: "what the chat used, by day",
       about: "Counts a person's chat messages, for the daily limit, and what they cost, for the chat's settings. Days are UTC's.",
       key: "Primary key: `(user_id, day)`.",
@@ -875,14 +877,17 @@ const MODEL = {
     },
     {
       id: "ai_accounts", since: 21, x: 824, y: 2874,
-      short: "a person's own Claude API key",
-      about: "What the chat needs of a person: their key and their choices. Removing the key deletes the row.",
+      short: "a person's own AIs and API keys",
+      about: "What the chat needs of a person: each AI they set up, with their key and choices for it. Removing a key deletes its row. A partial unique index allows one chosen row per person.",
+      key: "Primary key: `(user_id, provider)`.",
       columns: [
-        { name: "user_id", sql: "INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE" },
-        { name: "sealed_key", sql: "TEXT NOT NULL", note: "Encrypted with `AI_KEYS_KEY`, which is only in `.env`. Never sent to the page." },
-        { name: "hint", sql: "TEXT NOT NULL", note: "The key's last four characters." },
-        { name: "model", sql: "TEXT NOT NULL", note: "`claude-haiku-5-5` or `claude-sonnet-5-6`." },
-        { name: "note_lists", sql: "TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(note_lists))", note: "The ids of the lists whose notes may go to Claude, a JSON array." },
+        { name: "user_id", sql: "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE" },
+        { name: "provider", since: 22, sql: "TEXT NOT NULL", note: "`claude`, `gemini`, `openai` or `local` (Ollama on their computer, which the page asks)." },
+        { name: "chosen", since: 22, sql: "INTEGER NOT NULL DEFAULT 0 CHECK (chosen IN (0, 1))", note: "1: the one they chat with." },
+        { name: "sealed_key", sql: "TEXT CHECK ((sealed_key IS NULL) = (provider = 'local'))", note: "Encrypted with `AI_KEYS_KEY`, which is only in `.env`. Never sent to the page. NULL for `local`, which has no key." },
+        { name: "hint", sql: "TEXT NOT NULL", note: "The key's last four characters; empty for `local`." },
+        { name: "model", sql: "TEXT NOT NULL", note: "One of `ai.PROVIDERS`' models, or the name Ollama has for it." },
+        { name: "note_lists", sql: "TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(note_lists))", note: "The ids of the lists whose notes may go to this AI, a JSON array." },
         { name: "updated_at", sql: "TEXT NOT NULL DEFAULT now" },
       ],
       code: "`ai.py`, `ai_routes.py`",
