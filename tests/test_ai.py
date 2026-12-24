@@ -363,3 +363,20 @@ def test_what_an_answer_costs():
     assert ai.cost_micros("claude-haiku-5-5", usage(10_000, 10_000, 50_000, 1_000)) == 1000 + 1250 + 500 + 500
     assert ai.cost_micros("claude-haiku-5-5", usage(100_000, 0, 10_000)) == 50_000 + 500  # over 100,000 in all
     assert ai.cost_micros("claude-sonnet-5-6", usage(1_000, 0, 1_000, 1_000)) == 2000 + 100 + 10_000
+
+
+def test_the_weeks_recap_leaves_out_bosses_from_other_peoples_lists(keyed, claude, shared, monkeypatch):
+    from taskly import game
+    monkeypatch.setattr(game, "today_for", lambda conn, user_id, given: given)
+    monkeypatch.setattr(game, "_today_readonly", lambda conn, user_id: "2026-12-23")
+    mine = new_task(keyed, new_list(keyed)["id"], "My dragon")
+    for name, task in (("Home", shared.task), ("Body", mine)):
+        area = keyed.post("/api/areas", json={"name": name}).json()
+        assert keyed.post("/api/bosses", json={"task_id": task["id"], "area_id": area["id"], "today": "2026-12-23",
+                                               "steps": [{"id": "7b0c0b5e-3b0a-4c39-9b35-0d6f1f6f4a11", "text": "One", "done": False}]}).status_code == 201
+        assert keyed.patch(f"/api/tasks/{task['id']}", json={"done": True}).status_code == 200
+    claude.answers = [[use("get_recap", "a")], ["A fine week."]]
+    answer = say(keyed, "How was my week?")
+    assert answer["pending"] == []
+    text = json.dumps(results(answer))
+    assert "My dragon" in text and "Surprise" not in text

@@ -36,7 +36,7 @@ MAX_TOKENS = 8_000
 MAX_RESULT = 60_000  # characters of one tool's answer
 REMEMBERED = 2_000  # results of approved calls
 
-READS = ("list_lists", "list_tasks", "get_game", "read_skill")
+READS = ("list_lists", "list_tasks", "get_game", "get_recap", "read_skill")
 # Left out on purpose: deleting a list, clearing its finished tasks or renaming it, the game's settings (all on the
 # page), and side quests, which need a link Claude can't look up here.
 WRITES = ("add_tasks", "update_task", "complete_task", "set_task_status", "check_item", "delete_task", "create_list",
@@ -147,6 +147,8 @@ class Reach:
 
 
 GAME = ("today", "time_zone", "daily_quest_count", "hero", "streak", "trackers", "recent_days", "rewards")
+RECAP = ("week", "start", "end", "days", "cleared_days", "planned_days", "quests_done", "quests_planned", "xp", "hero",
+         "areas", "trackers", "encounters_done", "streak", "suggestion")
 GAME_SETTINGS = ("nudges", "quiet_hours", "season", "rest_days", "debrief_at", "hero_class")
 
 
@@ -181,6 +183,12 @@ def _seen(reach: Reach, name: str, args: dict, answer: dict, list_id: str | None
                 "day": reach.day(answer["day"]),
                 **{key: [item for item in answer[key] if reach.ours(item["task_id"])]
                    for key in ("waiting", "bosses", "overdue_bosses", "trophies")}}
+    if name == "get_recap":
+        bosses = {row["id"]: row["task_id"] for row in reach.conn.execute(
+            "SELECT id, task_id FROM bosses WHERE user_id = ?", (reach.user_id,))}
+        return {**{key: answer[key] for key in RECAP},
+                "bosses": [{key: boss[key] for key in ("title", "area_id", "steps", "xp", "day")}
+                           for boss in answer["bosses"] if reach.ours(bosses.get(boss["id"]))]}
     if name in ("log_tracker", "set_area", "set_tracker"):
         return answer
     raise KeyError(name)
@@ -216,7 +224,7 @@ def _prepare(reach: Reach, name: str, given: dict, today: str, call_id: str) -> 
         if any(quest["outcome"] is None and quest["task_id"] and not reach.ours(quest["task_id"]) for quest in day["quests"]):
             raise ToolError("This day has an open quest on a list someone else shares with the user, which you can't "
                             "see. They can close the day on the Quest's page.")
-    if name in ("complete_task", "set_task_status", "check_item", "get_game", "plan_day", "close_day", "log_tracker",
+    if name in ("complete_task", "set_task_status", "check_item", "get_game", "get_recap", "plan_day", "close_day", "log_tracker",
                 "start_boss"):
         args["today"] = today
     if name == "log_tracker":

@@ -29,7 +29,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from . import auth, db, game, lists, mcp_app, oauth, oauth_routes, skill_library, snapshot, tasks
+from . import auth, db, game, lists, mcp_app, oauth, oauth_routes, recap, skill_library, snapshot, tasks
 from .routes import (CHECKLIST_MAX, DueDate, DueRepeat, DueTime, DueZone, ItemText, ListName, Notes, Repeat, Title,
                      calendar_day, due_problem)
 from .settings import Settings
@@ -67,7 +67,8 @@ on the day planned; area names the area it counts for);
 in the evening call close_day, naming what happened to each quest left open: carry (to tomorrow),
 reschedule (to a date, which moves the task's due date) or drop. Finish quests with complete_task as
 usual. XP comes only from closures: a cleared day, a defeated boss, a tracker's weekly target met, an
-encounter done. A finished quest or an ordinary task earns none; bonus quests give no XP. Always pass today, the user's date, to these tools. An area has at most
+encounter done. A finished quest or an ordinary task earns none; bonus quests give no XP.
+On Sundays, or when asked about the week, get_recap tells and shows it. Always pass today, the user's date, to these tools. An area has at most
 one active boss, whose checklist is its HP. Encounters are small offers for the day and carry a link.
 Change the game's settings only after the user approves. Store only quest titles, links and game data
 here; never copy text from the user's private notes.
@@ -542,6 +543,20 @@ def build(settings: Settings) -> MCPServer:
         with connection() as conn:
             lists.quest_list(conn, user["id"])  # the Quest's own list, made on first use
             return _game_call(lambda: game.state(conn, user["id"], game.today_for(conn, user["id"], today)))
+
+    @server.tool(annotations=READ, meta=mcp_app.CARD_TOOL_META)
+    def get_recap(
+        week: Annotated[str | None, Field(description="An ISO week like 2026-W52. Leave out for the week of today.")] = None,
+        today: Annotated[DueDate | None, Field(description=GAME_TODAY_HELP)] = None,
+    ) -> dict:
+        """The user's week in review, Monday to Sunday: each day's quests and whether it was cleared, XP by area,
+        the bosses that fell, the trackers, the hero's level before and after, and a suggested daily_quest_count
+        (now is today's; set it with update_game_settings only if the user says yes). For the Sunday check-in, or
+        when they ask how their week went. Apps that can show it draw the week as a card beside this answer: there
+        don't list it all again, say what stands out."""
+        user = _user.get()
+        with connection() as conn:
+            return _game_call(lambda: recap.recap(conn, user["id"], game.today_for(conn, user["id"], today), week or None))
 
     @server.tool(annotations=WRITE, meta=mcp_app.CARD_TOOL_META)
     def plan_day(

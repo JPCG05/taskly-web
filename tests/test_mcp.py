@@ -38,7 +38,7 @@ def test_initialize_and_the_tools(client, token):
     tools = {tool["name"]: tool for tool in rpc(client, token, "tools/list")["tools"]}
     assert set(tools) == {"list_lists", "list_tasks", "create_list", "add_tasks", "complete_task", "set_task_status",
                           "update_task", "delete_task", "rename_list", "clear_done", "delete_list", "check_item",
-                          "get_game", "plan_day", "close_day", "log_tracker", "offer_encounters",
+                          "get_game", "get_recap", "plan_day", "close_day", "log_tracker", "offer_encounters",
                           "update_encounter", "start_boss", "set_area", "set_tracker", "update_game_settings",
                           "read_skill"}
     assert tools["check_item"]["annotations"]["destructiveHint"] is False
@@ -801,7 +801,7 @@ def test_the_knight_app_is_offered_and_self_contained(client, token):
     csp = content["_meta"]["ui"]["csp"]
     assert not any(csp.get(key) for key in ("connectDomains", "resourceDomains", "frameDomains", "baseUriDomains"))
     tools = {tool["name"]: tool for tool in rpc(client, token, "tools/list")["tools"]}
-    for name in ("get_game", "plan_day", "close_day"):
+    for name in ("get_game", "get_recap", "plan_day", "close_day"):
         assert tools[name]["_meta"]["ui"]["resourceUri"] == uri
         assert tools[name]["_meta"]["ui/resourceUri"] == uri
     assert "_meta" not in tools["complete_task"] or "ui" not in tools["complete_task"]["_meta"]
@@ -881,3 +881,13 @@ def test_the_tools_the_card_calls_exist_and_are_open_to_it(client, token):
     tools = {tool["name"]: tool for tool in rpc(client, token, "tools/list")["tools"]}
     for name in called:  # left out, a tool is open to the model and the card both
         assert "app" in tools[name].get("_meta", {}).get("ui", {}).get("visibility", ["app"])
+
+
+def test_get_recap_tells_the_week_with_the_card(client, token):
+    new_list(client, "Chores")
+    planned = call(client, token, "plan_day", day=DAY, today=DAY, add=[{"title": "Sweep", "list": "Chores"}])
+    call(client, token, "complete_task", task_id=planned["quests"][0]["task_id"], today=DAY)
+    week = call(client, token, "get_recap", today=DAY)
+    assert week["cleared_days"] == 1 and week["xp"] == 10 and week["knight"]["class"] == "knight"
+    assert call(client, token, "get_recap", today=DAY, week="")["week"] == week["week"]
+    assert "ISO week" in call(client, token, "get_recap", today=DAY, week="last")

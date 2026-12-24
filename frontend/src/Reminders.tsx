@@ -102,7 +102,7 @@ export function Reminders({ onDone }: { onDone: () => void }) {
           )}
           <label className="reminder-option">
             <input type="checkbox" checked={settings.debrief} onChange={(e) => change({ debrief: e.target.checked })} />
-            <span>In the evening, if the Quest's day is still open: at the debrief time set there</span>
+            <span>In the evening, if the Quest's day is still open: at the debrief time set there. On Sundays, when your week is ready too</span>
           </label>
         </fieldset>
       )}

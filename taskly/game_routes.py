@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field, StrictInt, field_validator
 
-from . import game, lists, tasks
+from . import game, lists, recap, tasks
 from .auth import CurrentUser
 from .deps import Conn
 from .routes import Checklist, DueDate, DueZone, Title, require_role, stored_checklist, task_for
@@ -166,7 +166,17 @@ def get_game(user: CurrentUser, conn: Conn, today: DueDate | None = None) -> dic
     # just before (without it) knows to ask again before a quest is added somewhere else.
     quest_list = lists.quest_list(conn, user["id"])
     try:
-        return {**game.state(conn, user["id"], game.today_for(conn, user["id"], today)), "quest_list": quest_list}
+        day = game.today_for(conn, user["id"], today)
+        return {**game.state(conn, user["id"], day), "quest_list": quest_list, "recap_weeks": recap.weeks(conn, user["id"], day)}
+    except (game.GameError, game.NotFound, game.Conflict) as error:
+        raise _refuse(error) from None
+
+
+@router.get("/api/game/recap")
+def get_recap(user: CurrentUser, conn: Conn, week: str | None = None, today: DueDate | None = None) -> dict:
+    """The week in review: `week` (2026-W52), else the one `today` is in."""
+    try:
+        return recap.recap(conn, user["id"], game.today_for(conn, user["id"], today), week)
     except (game.GameError, game.NotFound, game.Conflict) as error:
         raise _refuse(error) from None
 

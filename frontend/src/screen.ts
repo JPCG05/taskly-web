@@ -9,6 +9,7 @@ export type View = "list" | "board";
 const KEY = "taskly.screen";
 const VIEW = "taskly.view";
 const CAMP = "taskly.camp";
+const RECAP = "taskly.recap";
 export const SCREENS: { screen: Screen; label: string }[] = [
   { screen: "today", label: "Today" },
   { screen: "list", label: "List" },
@@ -45,3 +46,7 @@ export const savedView = (): View => (read(VIEW) === "list" ? "list" : "board");
 export const saveView = (view: View): void => write(VIEW, view);
 export const savedCamp = (): boolean => read(CAMP) === "open";
 export const saveCamp = (open: boolean): void => write(CAMP, open ? "open" : "folded");
+
+// The last week ("2026-W52") whose recap was watched on this device, or put away.
+export const savedRecap = (): string | null => read(RECAP);
+export const saveRecap = (week: string): void => write(RECAP, week);
