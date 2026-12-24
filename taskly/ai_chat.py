@@ -86,7 +86,6 @@ def _offered(tool) -> dict:
     schema = json.loads(json.dumps(tool.input_schema))
     for name in FILLED:
         schema["properties"].pop(name, None)
-    schema["properties"] = schema.get("properties", {})
     return {"name": tool.name, "description": tool.description, "input_schema": schema}
 
 

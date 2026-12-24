@@ -1,7 +1,7 @@
 // The chat window, from the header's sparkles: Claude on the person's own API key, about their own lists and Quest.
 // Beside the page when wide (the page stays usable), over all of it on a phone. A change Claude wants to make shows
 // as a card, in the server's words, and is made only after a yes. Without a key it opens on its settings.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Check, ChevronDown, Send, Settings, SquarePen, X } from "lucide-react";
 import { ApiError } from "./api";
 import { chatLines, chatStatus, chooseChat, isLong, MODELS, paragraphs, removeKey, saveKey, spentText, type ChatModel, type ChatStatus, type Pending } from "./chat";
@@ -32,11 +32,24 @@ export function ChatPanel({ chat, online, onClose }: { chat: Chat; online: boole
     return () => before?.focus?.({ preventScroll: true });
   }, []);
 
+  // Over the whole phone: Tab goes round inside it, as in a dialog. Wide, it goes on to the page.
+  function keys(e: KeyboardEvent<HTMLElement>) {
+    if (e.key === "Escape" && !e.nativeEvent.isComposing) return onClose();
+    if (e.key !== "Tab" || wide) return;
+    const stops = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea")]
+      .filter((el) => !el.matches(":disabled"));
+    const at = document.activeElement;
+    const leaving = e.shiftKey ? at === stops[0] || at === e.currentTarget : at === stops.at(-1);
+    if (!leaving) return;
+    e.preventDefault();
+    stops.at(e.shiftKey ? -1 : 0)?.focus();
+  }
+
   const ready = status !== null && status !== "failed" && status.available;
   const setting = ready && (settings || status.hint === null);
   return (
     <section className="chat" role="dialog" aria-modal={!wide} aria-label="Chat" tabIndex={-1} ref={box}
-             onKeyDown={(e) => e.key === "Escape" && !e.nativeEvent.isComposing && onClose()}>
+             onKeyDown={keys}>
       <div className="chat-head">
         <h2>{setting ? "Chat settings" : "Game Master"}</h2>
         {ready && !setting && (

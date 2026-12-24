@@ -30,7 +30,7 @@ def _chat(request: Request) -> ai_chat.Chat:
 
 @router.get("")
 def status(request: Request, user: CurrentUser, conn: Conn) -> dict:
-    """{available, hint: the key's last characters or null, model, models, note_lists: ids, my_lists: [{id, name}]
+    """{available, hint: the key's last characters or null, model, note_lists: ids, my_lists: [{id, name}]
     (the ones the person owns, all the chat sees), usage: {today, limit, month_dollars}}."""
     account = ai.account(conn, user["id"])
     mine = ai.own_lists(conn, user["id"])
