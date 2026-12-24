@@ -96,6 +96,7 @@ export type Game = {
   encounters: Encounter[];
   feedback: EncounterFeedback[];
   rewards: GameReward[];
+  recap_weeks?: string[]; // which of last week and this one have a recap to watch; missing from a server from before
   recent_days: { day: string; verdict: "open" | "cleared" | "rested"; summary: string | null }[];
   knight: {
     class?: HeroClass; // "knight" until a class is chosen; missing in a copy from before classes
@@ -104,6 +105,24 @@ export type Game = {
     pose: "idle" | "victory" | "rest";
     chapter?: string;
   };
+};
+
+// GET /api/game/recap?week=2026-W52&today=...: the week in review, as recap.recap makes it (RecapWindow.tsx).
+export type LevelChange = Level & { level_before: number; roman: string; xp: number }; // xp: the week's
+export type Recap = {
+  week: string; start: string; end: string; today: string;
+  days: { day: string; planned: number; done: number; cleared: boolean; closed: boolean; light: "off" | "some" | "full" }[];
+  cleared_days: number; planned_days: number; quests_done: number; quests_planned: number; xp: number;
+  hero: LevelChange & { class: HeroClass };
+  classes: (LevelChange & { class: HeroClass })[]; // the ones that earned XP that week
+  areas: (LevelChange & { id: string; name: string; emoji: string; quests_done: number })[];
+  bosses: { id: string; title: string; area_id: string; steps: number | null; xp: number; day: string }[];
+  trackers: (Pick<Tracker, "id" | "name" | "unit" | "direction" | "period" | "target" | "week_days"> & { total: number; hits: number; met: boolean; xp: number })[];
+  encounters_done: number;
+  new_props: string[];
+  streak: { streak: number; best: number; shields: number };
+  suggestion: { now: number; daily_quest_count: number; cleared: number; planned: number }; // of the days that are over
+  knight: { class: HeroClass; chapter: string; props: string[]; fire: "embers" | "steady" | "roaring" };
 };
 
 export class ApiError extends Error {

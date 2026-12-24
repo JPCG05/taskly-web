@@ -1476,3 +1476,112 @@ button.bar-pill:hover:not(:disabled) { background: #41364f; }
 }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(0.95); } }
 @keyframes fold-in { from { opacity: 0; transform: translateY(-8px); } }
+
+/* ---------- The weekly recap ---------- */
+
+/* RecapWindow.tsx: always night, like the Quest bar. A phone gives it the whole screen, the scene over the words;
+   wide, they're side by side. */
+.recap-window {
+  color-scheme: dark;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: none;
+  background: #1b1526;
+  color: #f4ece0;
+}
+.recap-window::backdrop { background: rgb(14 10 22 / 0.72); }
+.recap-body { position: relative; display: grid; grid-template-rows: minmax(200px, 44%) minmax(0, 1fr); height: 100%; }
+.recap-sky { position: relative; }
+.recap-sky .scene-slot { width: 100%; height: 100%; aspect-ratio: auto; }
+.recap-sky .scene { border-radius: 0; }
+.recap-sky::after { content: ""; position: absolute; inset: auto 0 0; z-index: 3; height: 70px; background: linear-gradient(transparent, #1b1526); pointer-events: none; }
+.recap-sky .knight-camp { top: calc(env(safe-area-inset-top) + 28px); left: 16px; }
+.recap-bars { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 12px); right: 16px; left: 16px; display: flex; gap: 5px; }
+.recap-bars i { flex: 1; height: 4px; overflow: hidden; border-radius: 9px; background: rgb(20 12 30 / 0.5); }
+.recap-bars b { display: block; width: 100%; height: 100%; border-radius: 9px; background: #fff; transform: scaleX(0); transform-origin: left; }
+.recap-bars .full { transform: none; }
+.recap-bars .now { animation: recap-bar var(--ms) linear both; }
+@keyframes recap-bar { from { transform: scaleX(0); } to { transform: none; } }
+.recap-close { position: absolute; z-index: 5; top: calc(env(safe-area-inset-top) + 24px); right: 10px; background: rgb(16 12 24 / 0.6); }
+.recap-close:hover { background: #41364f; }
+.recap-panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 10px 20px calc(16px + env(safe-area-inset-bottom)); }
+.recap-say { flex: 1; min-height: 0; overflow-y: auto; }
+.recap-beat { display: flex; flex-direction: column; gap: 14px; }
+.recap-beat > * { animation: recap-in 0.5s cubic-bezier(0.2, 0, 0, 1) both; }
+.recap-beat > :nth-child(2) { animation-delay: 0.12s; }
+.recap-beat > :nth-child(3) { animation-delay: 0.24s; }
+.recap-beat > :nth-child(4) { animation-delay: 0.36s; }
+@keyframes recap-in { from { opacity: 0; transform: translateY(10px); } }
+.recap-beat h2 { font-size: 27px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.recap-beat p, .recap-beat small { color: #cbbfd0; }
+.recap-beat > .recap-pill { align-self: flex-start; }
+.recap-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.recap-week li { display: grid; justify-items: center; gap: 6px; padding: 10px 0; border-radius: 14px; background: #292135; color: #cbbfd0; font-size: 14px; }
+.recap-week b { color: #f4ece0; font-size: 16px; font-weight: 600; }
+.recap-week .some { background: #5c3a2b; color: #ffdcb8; }
+.recap-week .full { background: #ffcf70; color: #54370a; }
+.recap-week .full b { color: #2a1a06; }
+.recap-rows { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.recap-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; font-size: 16px; }
+.recap-rows strong { font-weight: 600; overflow-wrap: anywhere; }
+.recap-rows strong small { margin-left: 8px; font-weight: 400; }
+.recap-rows small { font-size: 14px; }
+.recap-rows em { color: #ffcf70; font-style: normal; font-weight: 700; }
+.recap-meter { grid-column: 1 / -1; height: 8px; overflow: hidden; border-radius: 9px; background: #41364f; }
+.recap-meter span { display: block; height: 100%; border-radius: 9px; background: #e0b458; transform-origin: left; animation: recap-fill 0.9s cubic-bezier(0.2, 0, 0, 1) 0.26s backwards; }
+.recap-meter.blue span { background: #7db8ee; }
+@keyframes recap-fill { from { transform: scaleX(0); } }
+.recap-up { display: inline-block; margin-left: 8px; padding: 1px 9px; border-radius: 999px; background: #ffcf70; color: #2a1a06; font-size: 13px; font-weight: 700; }
+.recap-rows .recap-boss { padding: 14px 16px; border-radius: 18px; background: #292135; }
+.recap-boss strong { font-size: 18px; }
+.recap-boss small { grid-column: 1 / -1; }
+.recap-beat .recap-total { color: #ffcf70; font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+.recap-total span { font-size: 0.42em; }
+.recap-next { display: grid; gap: 10px; padding: 12px 14px; border-radius: 18px; background: #292135; font-size: 15px; }
+.recap-next div { display: flex; flex-wrap: wrap; gap: 8px; }
+.recap-next [role="alert"] { color: #ffb4a6; }
+.recap-nav { display: flex; gap: 8px; }
+.recap-pill { min-height: 44px; padding: 0 17px; border: 1px solid #6d6078; border-radius: 999px; color: #f4ece0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.recap-pill:hover:not(:disabled) { background: #30273d; }
+.recap-pill.go { margin-left: auto; border-color: #4b86ea; background: #2f63bd; color: #fff; }
+.recap-pill.go:hover { background: #3a71d0; }
+.recap-pill.gold { border-color: #ffcf70; background: #ffcf70; color: #2a1a06; }
+.recap-pill.gold:hover:not(:disabled) { background: #ffdc95; }
+.recap-window :focus-visible, .recap-strip :focus-visible { outline: 2px solid #a9ccff; outline-offset: 2px; }
+
+@media (min-width: 700px) {
+  .recap-window { width: min(1100px, calc(100vw - 48px)); height: min(580px, calc(100dvh - 48px)); border-radius: 30px; box-shadow: 0 24px 70px rgb(0 0 0 / 0.45); }
+  .recap-body { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) minmax(300px, 41%); }
+  .recap-sky::after { inset: 0 0 0 auto; width: 50px; height: auto; background: linear-gradient(90deg, transparent, #1b1526); }
+  .recap-close { top: 12px; right: 12px; background: none; }
+  .recap-panel { padding: 56px 28px 22px 14px; }
+  .recap-say { display: flex; flex-direction: column; }
+  .recap-beat { margin: auto 0; }
+  .recap-beat h2 { font-size: 34px; }
+  .recap-beat .recap-total { font-size: 72px; }
+}
+/* A phone on its side. */
+@media (max-height: 480px) and (max-width: 699px) { .recap-body { grid-template-rows: 130px minmax(0, 1fr); } }
+
+/* "Your week is ready", over the Quest. */
+.recap-strip { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; border-radius: 22px; background: #292135; color: #f4ece0; font-size: 15px; }
+.hud > .recap-strip { margin: 10px 10px 0; }
+.recap-strip p { flex: 1; min-width: 0; margin: 0; }
+.recap-strip p span { color: #cbbfd0; white-space: nowrap; }
+.recap-strip b { font-weight: 600; margin-right: 6px; }
+.recap-strip .round { color: #cbbfd0; }
+.recap-strip .round:hover { background: #41364f; }
+.recap-strip-lights { display: flex; flex: none; gap: 4px; }
+.recap-strip-lights i { width: 9px; height: 12px; border-radius: 45%; background: #ffcf70; box-shadow: 0 0 8px rgb(255 190 80 / 0.6); }
+@media (max-width: 699px) {
+  .recap-strip-lights { display: none; }
+  .recap-strip { gap: 6px; padding: 10px 6px 10px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recap-beat > *, .recap-meter span, .recap-bars .now { animation: none; }
+}

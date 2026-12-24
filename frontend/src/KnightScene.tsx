@@ -16,6 +16,8 @@
 //   fades in over it.
 // - joined: the class just chosen. It plays first, in view or not and without counting as seen, and ends with
 //   onJoined(); until the game's copy has that class (the sync can fail) it waits, and holds up nothing.
+// - told: the weekly recap (RecapWindow.tsx) has the scene. It says the level, the fire, what is celebrated and
+//   the lanterns, and nothing of the game's own plays or counts as seen meanwhile.
 import { Swords } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Game } from "./api";
@@ -50,13 +52,15 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-// cls: the game's class (heroClass), also its key; covered: a dialog is open over the page.
-type Props = { game: Game; cls: HeroClass; covered: boolean; calm?: boolean; joined?: HeroClass; onJoined?: () => void };
+export type Told = Pick<WorldState, "level" | "fire" | "act" | "event" | "week">;
 
-export function KnightScene({ game, cls, covered, calm = false, joined, onJoined }: Props) {
+// cls: the game's class (heroClass), also its key; covered: a dialog is open over the page.
+type Props = { game: Game; cls: HeroClass; covered: boolean; calm?: boolean; joined?: HeroClass; onJoined?: () => void; told?: Told };
+
+export function KnightScene({ game, cls, covered, calm = false, joined, onJoined, told }: Props) {
   const [seen, setSeen] = useState(readSeen);
   const celebration = joined === cls ? joinedCelebration(cls) : celebrationFor(game, seen);
-  const { level } = game.hero;
+  const { level } = told ?? game.hero;
   const camp = `Level ${level} · ${chapter(level, cls)}`;
   const reduced = useReducedMotion();
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
@@ -69,14 +73,16 @@ export function KnightScene({ game, cls, covered, calm = false, joined, onJoined
   const worldRef = useRef<World | null>(null);
 
   const seeing = inView || celebration?.kind === "joined";
-  const playing = celebration && pageVisible && seeing && !covered && (ready || failed) ? celebration : null;
+  const playing = celebration && pageVisible && seeing && !covered && !told && (ready || failed) ? celebration : null;
   // A tracker's week and a class just chosen play the day's act (the world knows day and boss). A day cleared
   // here counts in the streak before the server says so.
   const streak = Math.max(game.streak.streak, game.day.cleared ? 1 : 0);
   const state: WorldState = {
     level, fire: fireSize(level, streak, game.streak.best, bossFellToday(game)),
-    act: playing ? (playing.kind === "boss" ? "boss" : "day") : null, event: playing?.event, still: reduced || !pageVisible || !onScreen, calm: calm && !playing,
+    act: playing ? (playing.kind === "boss" ? "boss" : "day") : null, event: playing?.event, still: reduced || !pageVisible || !onScreen, calm: calm && !playing && !told,
+    ...told,
   };
+  const film = told?.week && `${told.week.shot} ${told.week.lit} ${told.week.lights.join()}`;
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -121,7 +127,7 @@ export function KnightScene({ game, cls, covered, calm = false, joined, onJoined
   // Tell the world what changed. A new event plays from its start, over one still playing.
   useEffect(() => {
     if (ready) worldRef.current?.update(stateRef.current);
-  }, [ready, state.level, state.fire, state.act, state.event, state.still, state.calm]);
+  }, [ready, state.level, state.fire, state.act, state.event, state.still, state.calm, film]);
 
   // Pause while the page is hidden.
   useEffect(() => {

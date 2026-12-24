@@ -6,22 +6,30 @@
 // - still: one frame and no loop (reduced motion, the page hidden, the scene off screen). A celebration cut
 //   short that way plays from its start when the loop is back.
 // - calm: about 30 frames a second instead of the screen's, for a scene that is always there (the folded bar).
+// - week: the recap's. The lanterns hang over the fire and the camera goes from one of its places (SHOTS) to the
+//   next; a level gained meanwhile makes the fire flare. Without it the scene is as it always was.
 // - dispose() frees every geometry, material and texture, then the renderer and its context.
 import {
   ACESFilmicToneMapping, type BufferGeometry, type InstancedMesh, type Light, type Material, type Mesh, type Object3D, PCFShadowMap,
   PerspectiveCamera, Texture, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { BOSS_RISE_MS, CELEBRATION_MS } from "./celebrations";
-import type { BuildScene, Pose } from "./classScene";
+import type { BuildScene, Pose, Shot, Week } from "./classScene";
 import type { Fire } from "./gameRules";
+import { createLanterns, type Lanterns } from "./lanterns";
 
-export type WorldState = { level: number; fire: Fire; act: "day" | "boss" | null; event?: string; still: boolean; calm?: boolean };
+export type WorldState = { level: number; fire: Fire; act: "day" | "boss" | null; event?: string; still: boolean; calm?: boolean; week?: Week };
 export type World = { update(state: WorldState): void; dispose(): void };
 
 const BOOST: Record<Pose, number> = { rest: 1, cheer: 1.15, stand: 1, victory: 1.4 };
 const TARGET = new Vector3(-0.25, 1.05, 0);
 // The fire barely moves its light, so its shadows (six faces of a cube) are redrawn about 20 times a second only.
 const SHADOW_S = 0.045; // every third frame at 60 Hz
+// The recap's places for the camera: how far, how high, and what it looks at (x, y).
+const SHOTS: Record<Shot, [number, number, number, number]> = {
+  wide: [10.2, 1.75, -0.2, 1.75], days: [9, 1.6, -0.2, 1.85], near: [8.1, 2, -0.55, 1.5], sit: [8.2, 2, -0.2, 1.5],
+};
+const FLARE = 0.35;
 const CALM_MS = 30; // every second frame at 60 Hz
 
 export function createWorld(canvas: HTMLCanvasElement, initial: WorldState, build: BuildScene): World {
@@ -53,6 +61,10 @@ function worldOn(renderer: WebGLRenderer, canvas: HTMLCanvasElement, initial: Wo
   let last: number | undefined;
   let shadowsAt = -1;
   let looping = false;
+  let lanterns: Lanterns | undefined;
+  let litAt = 0; // when the week's lanterns were lit, on the clock
+  let shot: number[] | undefined; // where the recap's camera is on its way
+  let flare = 0;
   let disposed = false;
 
   const fit = () => {
@@ -99,17 +111,41 @@ function worldOn(renderer: WebGLRenderer, canvas: HTMLCanvasElement, initial: Wo
     if (!fit()) return;
     // A still frame can't move, so it celebrates with the fire alone.
     const boost = state.still && state.act ? BOOST[state.act === "boss" ? "victory" : "cheer"] : BOOST[pose];
-    shown.animate({ t: clock, dt, since: clock - poseAt, fire: state.fire, boost });
-    // From the clock alone: a scene that pauses stays where it was, and goes on from there.
-    const angle = 0.18 + Math.sin((clock * Math.PI * 2) / 22) * 0.12;
-    const distance = 7.4 + Math.sin((clock * Math.PI * 2) / 30) * 0.25;
-    camera.position.set(TARGET.x + Math.sin(angle) * distance, 2.15, TARGET.z + Math.cos(angle) * distance);
-    camera.lookAt(TARGET);
+    flare *= Math.exp(-dt * 1.2);
+    shown.animate({ t: clock, dt, since: clock - poseAt, fire: state.fire, boost: boost + flare });
+    if (lanterns) lanterns.root.visible = state.week !== undefined;
+    if (state.week) film(state.week, dt);
+    else stand();
     if (state.still || clock - shadowsAt >= SHADOW_S) {
       renderer.shadowMap.needsUpdate = true;
       shadowsAt = clock;
     }
     renderer.render(shown.scene, camera);
+  };
+
+  // At the fire, every day.
+  const stand = () => {
+    // From the clock alone: a scene that pauses stays where it was, and goes on from there.
+    const angle = 0.18 + Math.sin((clock * Math.PI * 2) / 22) * 0.12;
+    const distance = 7.4 + Math.sin((clock * Math.PI * 2) / 30) * 0.25;
+    camera.position.set(TARGET.x + Math.sin(angle) * distance, 2.15, TARGET.z + Math.cos(angle) * distance);
+    camera.lookAt(TARGET);
+  };
+
+  // The recap: its lanterns, and the camera easing to the place it was given.
+  const film = (week: Week, dt: number) => {
+    if (!lanterns) {
+      lanterns = createLanterns();
+      shown.scene.add(lanterns.root);
+    }
+    lanterns.animate(week, clock, dt, clock - litAt, camera.aspect, state.still);
+    const to = SHOTS[week.shot];
+    const share = state.still ? 1 : 1 - Math.exp(-dt * 1.9);
+    shot = shot ? shot.map((v, i) => v + (to[i] - v) * share) : [...to];
+    const [distance, height, x, y] = shot;
+    const angle = 0.14 + Math.sin((clock * Math.PI * 2) / 24) * 0.08;
+    camera.position.set(x + Math.sin(angle) * distance, height, Math.cos(angle) * distance);
+    camera.lookAt(x, y, 0);
   };
 
   const frame = (now: number) => {
@@ -126,6 +162,9 @@ function worldOn(renderer: WebGLRenderer, canvas: HTMLCanvasElement, initial: Wo
     const before = state;
     state = { ...next };
     if (next.level !== before.level) shown.setLevel(next.level);
+    if (next.week && before.week && next.level > before.level && !next.still) flare = FLARE;
+    if (next.week?.lit && !before.week?.lit) litAt = clock;
+    if (!next.week) shot = undefined;
     if (!next.act) actAt = undefined;
     else if (next.act !== before.act || next.event !== before.event) {
       actAt = clock;

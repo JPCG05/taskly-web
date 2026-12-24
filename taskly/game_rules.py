@@ -165,6 +165,16 @@ def streak(days: list[dict], today: str, rest_weekdays: list[int]) -> dict:
     return {"streak": run, "best": best, "shields": shields}
 
 
+def quest_count_after(count: int, cleared: int, planned: int) -> int:
+    """The quests a day the recap suggests after a week: about 80% of days cleared is the aim, so one fewer below
+    60%, one more from 90%. Under 3 planned days say too little to change anything. The server alone works it out."""
+    if planned < 3:
+        return count
+    if cleared * 10 < planned * 6:
+        return max(1, count - 1)
+    return min(10, count + 1) if cleared * 10 >= planned * 9 else count
+
+
 def armor_tier(level: int) -> str:
     for from_level, tier in ARMOR_TIERS:
         if level >= from_level:

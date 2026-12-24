@@ -9,6 +9,7 @@ Three kinds, each one switch in `reminder_settings` (all on by default):
 - due: a task with a due time, when its moment comes, to every member of its list.
 - morning: one summary at `morning_at` in the user's zone, of open tasks due today or overdue and the day's quests.
 - debrief: at the Quest's `debrief_at`, if the day was planned and is still open (not when `nudges` is off).
+  On Sundays it tells of the week's recap too, also with no day to close.
 
 The loop runs every TICK seconds in the app (one process). Each reminder is recorded in `reminders_sent`
 before it goes out, so a restart or a slow tick never sends it twice; one missed while the server was down
@@ -30,7 +31,7 @@ from urllib.parse import urlsplit
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from . import db, game
+from . import db, game, recap
 
 log = logging.getLogger("taskly.reminders")
 
@@ -271,10 +272,16 @@ def morning(conn: sqlite3.Connection, user_id: int, today: str) -> Reminder | No
 
 
 def debrief(conn: sqlite3.Connection, user_id: int, today: str) -> Reminder | None:
-    """The evening nudge, only for a day that was planned and is still open."""
+    """The evening nudge, only for a day that was planned and is still open. On Sundays it tells of the week's
+    recap too, and comes for that alone when there's no day to close."""
     day, _ = _day(conn, user_id, today)
+    sunday = date.fromisoformat(today)
+    week = sunday.weekday() == 6 and recap.played(conn, user_id, (sunday - timedelta(days=6)).isoformat(), today)
     if day is None or day["planned_at"] is None or day["closed_at"] is not None:
-        return None
+        return Reminder(user_id, f"debrief:{today}", "Your week is ready", "Watch how it went in Taskly.", "debrief") if week else None
+    if week:
+        return Reminder(user_id, f"debrief:{today}", "Time for the debrief",
+                        "Close today's quests in Taskly, then watch how your week went.", "debrief")
     return Reminder(user_id, f"debrief:{today}", "Time for the debrief",
                     "Close today's quests in Taskly and see what the day brought.", "debrief")
 

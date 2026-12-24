@@ -1,6 +1,6 @@
 """The hero as an MCP App (SEP-1865): a self-contained view an app like Claude or Duet shows beside the answer
 of get_game, plan_day and close_day: the hero (a knight, or the class they chose) by the fire, the level and
-verdict, the quests and the bosses.
+verdict, the quests and the bosses; and of get_recap: the hero under the week's seven lanterns, and the week.
 
 Spec: ui:// resource, mimeType text/html;profile=mcp-app, tool _meta.ui.resourceUri. The view (knight_card.html)
 posts ui/initialize to its host, then ui/notifications/initialized, and gets ui/notifications/tool-result.

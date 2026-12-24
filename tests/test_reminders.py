@@ -183,6 +183,22 @@ def test_the_debrief_nudge_comes_only_for_an_open_planned_day(conn, maria, home)
     assert reminders.run(conn, at("2026-12-24T01:00"), outbox) == 0
 
 
+def test_sundays_nudge_tells_of_the_week_too(conn, maria, home):
+    device(conn, maria)
+    reminders.update_settings(conn, maria["id"], {"morning": False})
+    outbox = Outbox()
+    assert reminders.run(conn, at("2026-12-21T01:00"), outbox) == 0  # Sunday 20:00, a week with nothing in it
+    write = task(conn, home, maria, "Write")
+    game.plan(conn, maria["id"], "2026-12-25", [{"task_id": write["id"]}], [])
+    assert reminders.run(conn, at("2026-12-27T01:00"), outbox) == 0  # Saturday
+    assert reminders.run(conn, at("2026-12-28T01:00"), outbox) == 1  # Sunday, with no day to close
+    assert reminders.run(conn, at("2026-12-28T01:01"), outbox) == 0
+    game.plan(conn, maria["id"], "2027-01-03", [{"task_id": write["id"]}], [])
+    assert reminders.run(conn, at("2027-01-04T01:00"), outbox) == 1
+    assert outbox.titles() == ["Your week is ready", "Time for the debrief"]
+    assert "your week" in outbox.sent[-1][1]["body"]
+
+
 def test_a_dead_address_is_forgotten(conn, maria, home):
     device(conn, maria)
 

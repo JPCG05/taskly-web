@@ -1,7 +1,7 @@
 // Everything after logging in. On a phone: the header, the Today, List, Quest and Board screens and the tab bar. Wide
 // (useWide.ts): the header with the lists as tabs, the Quest bar, which opens into the camp, and under it the tasks of
 // Today or of a list (WorkScreen.tsx). On both, search takes the screen's place while it's open and the Focus
-// window opens over the page. The lists come from the device's
+// window opens over the page, and on Sundays the week's recap (RecapWindow.tsx), which borrows the hero's scene. The lists come from the device's
 // copy (works offline); task changes queue up and sync, list and member changes go straight to the
 // server and need a connection. The Quest draws the device's copy of the game with the queue on top.
 // The class test (ClassFlowScreen) takes the place of all of it: it opens by itself, once, as the page opens for
@@ -18,7 +18,7 @@ import { FocusWindow } from "./FocusWindow";
 import type { HeroClass } from "./gameRules";
 import { heroClass } from "./heroClasses";
 import { useSceneHost } from "./HeroScene";
-import { KnightScene } from "./KnightScene";
+import { KnightScene, type Told } from "./KnightScene";
 import { applyGameQueue } from "./gameView";
 import { Header, TabBar } from "./Header";
 import { ListScreen } from "./ListScreen";
@@ -29,7 +29,9 @@ import { pickList, savedList, saveList } from "./pickList";
 import { QuestBar } from "./QuestBar";
 import { questMarks } from "./questMarks";
 import { QuestScreen } from "./QuestScreen";
-import { SCREENS, savedCamp, savedScreen, savedView, saveCamp, saveScreen, saveView, type Screen, type View } from "./screen";
+import { recapReady } from "./recapBeats";
+import { RecapStrip, RecapWindow } from "./RecapWindow";
+import { SCREENS, savedCamp, savedRecap, savedScreen, savedView, saveCamp, saveRecap, saveScreen, saveView, type Screen, type View } from "./screen";
 import { SearchScreen } from "./SearchScreen";
 import { StatusLine } from "./StatusLine";
 import { TodayScreen } from "./TodayScreen";
@@ -65,6 +67,10 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   const typed = useRef(false);
   const [leftAt, setLeftAt] = useState<number | null>(null); // where the page was scrolled when the class test took its place
   const [joined, setJoined] = useState<HeroClass>(); // the class just chosen, until the Quest has celebrated it
+
+  const [watched, setWatched] = useState(savedRecap); // the last week whose recap was watched here, or put away
+  const [recap, setRecap] = useState<string | null>(null); // the week whose recap is open
+  const [told, setTold] = useState<Told | null>(null); // how it wants the scene
 
   const host = useSceneHost(); // the hero's scene, one for the bar, the camp and the phone's tab
   const [met, setMet] = useState(false); // it has been on the page: from then on it's kept
@@ -106,7 +112,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
 
   // A tab shows from the device's copy until the game arrives; the test then opens instead of drawing it once more.
   useLayoutEffect(() => {
-    const held = { asked: asked.current, typed: typed.current, open: searching || focusing || choosing !== null };
+    const held = { asked: asked.current, typed: typed.current, open: searching || focusing || recap !== null || choosing !== null };
     if (!local || !asksForClass(local.game, local.sync.connection, openedAt, held)) return;
     asked.current = true;
     setLeftAt(window.scrollY);
@@ -175,6 +181,11 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
     setChoosing("switch");
   }
 
+  function watchedRecap(week: string) {
+    setWatched(week);
+    saveRecap(week);
+  }
+
   async function chosen(cls: HeroClass | null) {
     asked.current = true; // from the menu too: no test after it, whatever the copy of the game says
     if (cls) {
@@ -194,6 +205,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
   let focusTitle: string | undefined;
   let focusWindow: ReactNode = null;
   let scene: ReactNode = null;
+  let recapWindow: ReactNode = null;
   let play = () => setFocusing(true);
   if (local && !local.stored) {
     // The first download hasn't arrived yet: the status line says why.
@@ -218,13 +230,21 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
       <FocusWindow lists={lists} chosen={current?.id ?? null} game={game} marks={marks} timer={timer} act={act} enqueue={enqueue} onClose={() => setFocusing(false)} />
     );
     const covered = focusing || dialog;
+    const ready = recapReady(game, watched, new Date());
+    const strip = ready && recap === null && (
+      <RecapStrip week={ready} online={local.sync.connection !== "offline"} onWatch={() => setRecap(ready)} onHide={() => watchedRecap(ready)} />
+    );
+    recapWindow = recap !== null && (
+      <RecapWindow week={recap} host={host} onTell={setTold} onWatched={() => watchedRecap(recap)} onClose={() => setRecap(null)} />
+    );
     const quest = {
       game, lists, local, enqueue, host, joined, onFocus: focus,
     };
     if (game && (met || onQuest)) {
       const cls = heroClass(game);
       scene = createPortal(
-        <KnightScene key={cls} game={game} cls={cls} covered={covered} calm={wide && !camp.open} joined={joined} onJoined={() => setJoined(undefined)} />, host);
+        <KnightScene key={cls} game={game} cls={cls} covered={covered} calm={wide && !camp.open} joined={joined} onJoined={() => setJoined(undefined)}
+          told={told ?? undefined} />, host);
     }
     // The phone's Quest tab has no list: wide, it's Today with the camp over it.
     const list = screen === "list" || screen === "board" ? current : undefined;
@@ -252,6 +272,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
           }} onCancel={() => setMaking(false)} />}
           {error && <p className="error" role="alert">{error}</p>}
           <section className="hud" aria-label="Quest" ref={hud}>
+            {strip}
             {camp.open && game
               ? <QuestScreen {...quest} boss={camp.boss} onFold={() => openCamp(false)} />
               : <QuestBar game={game} lists={lists} host={host} enqueue={enqueue} onOpen={(boss) => openCamp(true, boss)} />}
@@ -279,7 +300,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
       );
     } else if (screen === "quest") {
       // The game needs no list, so this comes before the "No lists yet" guard.
-      content = <QuestScreen {...quest} />;
+      content = <QuestScreen {...quest} notice={strip} />;
     } else if (!current) {
       content = (
         <div className="screen list-screen">
@@ -312,6 +333,7 @@ export function ListsPage({ username, notes, onLogout, onSessionLost }: Props) {
       <main className="content">{content}</main>
       {!wide && <TabBar screen={screen} timer={timer} onScreen={goTo} onFocus={() => setFocusing(true)} />}
       {focusWindow}
+      {recapWindow}
       {scene}
     </>
   );
