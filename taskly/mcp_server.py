@@ -29,7 +29,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from . import auth, db, game, lists, mcp_app, oauth, oauth_routes, recap, snapshot, tasks
+from . import auth, db, game, lists, mcp_app, oauth, oauth_routes, recap, skill_library, snapshot, tasks
 from .routes import (CHECKLIST_MAX, DueDate, DueRepeat, DueTime, DueZone, ItemText, ListName, Notes, Repeat, Title,
                      calendar_day, due_problem)
 from .settings import Settings
@@ -71,7 +71,10 @@ encounter done. A finished quest or an ordinary task earns none; bonus quests gi
 On Sundays, or when asked about the week, get_recap tells and shows it. Always pass today, the user's date, to these tools. An area has at most
 one active boss, whose checklist is its HP. Encounters are small offers for the day and carry a link.
 Change the game's settings only after the user approves. Store only quest titles, links and game data
-here; never copy text from the user's private notes."""
+here; never copy text from the user's private notes.
+Taskly has skills, instructions for running the Quest and for getting unstuck: read_skill reads one. Before a
+morning brief, planning or closing a day, or when the user is stuck on or avoiding something, read the one
+that fits, unless you have already loaded it as a skill."""
 
 GAME_TODAY_HELP = ("The user's date today, YYYY-MM-DD. Leave it out for today in the game's time zone (set with "
                    "update_game_settings), else UTC's.")
@@ -286,10 +289,23 @@ def _my_task(conn: sqlite3.Connection, user_id: int, task_id: str) -> dict:
 
 def build(settings: Settings) -> MCPServer:
     """The server and its tools, on settings' database."""
-    server = MCPServer("Taskly", instructions=INSTRUCTIONS)
+    server = MCPServer("Taskly", instructions=INSTRUCTIONS, extensions=[skill_library.SkillsExtension()])
 
     def connection():
         return closing(db.connect(settings.db_path))
+
+    @server.tool(annotations=READ, description=(
+        "Read one of Taskly's skills: instructions to follow for a kind of request. Read it before answering one it "
+        "fits. The skills:\n" + skill_library.catalog()))
+    def read_skill(
+        name: Annotated[str, Field(description="The skill's name.")],
+        file: Annotated[str | None, Field(description=(
+            "Another file of the skill, by the path its instructions give. Leave out for the instructions."))] = None,
+    ) -> dict:
+        try:
+            return {"name": name, "file": file or skill_library.MAIN, "text": skill_library.read(name, file)}
+        except ValueError as error:
+            raise ToolError(str(error)) from None
 
     @server.tool(annotations=READ)
     def list_lists() -> dict:

@@ -11,3 +11,5 @@ pywebpush==2.5.0
 # over plain HTTP with the MCP SDK's own client.
 cryptography==51.0.1
 httpx2==2.18.1
+# The chat (ai.py): Claude, with each person's own API key.
+anthropic==2.25.0

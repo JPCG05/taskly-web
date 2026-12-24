@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable
 from contextlib import closing
 
-from . import calendar_sync, db, gcal, lists, oauth, reminders, sessions, users
+from . import ai, calendar_sync, db, gcal, lists, oauth, reminders, sessions, users
 from .settings import Settings
 
 
@@ -76,6 +76,7 @@ def disable_user(conn, args, prompt) -> None:
     for name, heir in lists.hand_over(conn, user["id"]):
         print(f"{name} now belongs to {heir}.")
     users.set_disabled(conn, user["id"], True)
+    ai.forget_key(conn, user["id"])
     print(f"Disabled {user['username']}; {_log_out(conn, user, args.settings)}.")
 
 

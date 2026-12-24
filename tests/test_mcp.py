@@ -39,7 +39,8 @@ def test_initialize_and_the_tools(client, token):
     assert set(tools) == {"list_lists", "list_tasks", "create_list", "add_tasks", "complete_task", "set_task_status",
                           "update_task", "delete_task", "rename_list", "clear_done", "delete_list", "check_item",
                           "get_game", "get_recap", "plan_day", "close_day", "log_tracker", "offer_encounters",
-                          "update_encounter", "start_boss", "set_area", "set_tracker", "update_game_settings"}
+                          "update_encounter", "start_boss", "set_area", "set_tracker", "update_game_settings",
+                          "read_skill"}
     assert tools["check_item"]["annotations"]["destructiveHint"] is False
     assert tools["check_item"]["inputSchema"]["required"] == ["task_id", "item"]
     assert tools["rename_list"]["annotations"]["destructiveHint"] is False
@@ -818,7 +819,8 @@ def test_the_card_speaks_of_a_hero_not_only_of_the_knight(client, token):
     for old in ("Waiting for your knight", "Your knight at his camp", "No knight to show"):
         assert old not in html
     assert "Waiting for your hero" in html and "No hero to show" in html
-    assert [r["title"] for r in rpc(client, token, "resources/list")["resources"]] == ["Your hero"]
+    assert [r["title"] for r in rpc(client, token, "resources/list")["resources"]
+            if r["uri"].startswith("ui://")] == ["Your hero"]
 
 
 def test_planning_and_closing_a_day_answer_with_what_the_card_draws(client, token):

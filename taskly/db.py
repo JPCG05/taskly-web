@@ -381,6 +381,26 @@ MIGRATIONS = [
         checked_at  TEXT,
         PRIMARY KEY (user_id, calendar_id));
     """,
+    # 21: the chat, with each person's own Claude API key. ai_accounts: the key, encrypted (AI_KEYS_KEY), its last
+    # characters to recognise it by, the model, and the lists whose notes may be sent (a JSON array of ids);
+    # ai_usage: what each UTC day's chat used (cost in millionths of a dollar). Conversations aren't stored.
+    """
+    CREATE TABLE ai_accounts (
+        user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        sealed_key TEXT NOT NULL,
+        hint       TEXT NOT NULL,
+        model      TEXT NOT NULL,
+        note_lists TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(note_lists)),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')));
+    CREATE TABLE ai_usage (
+        user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        day           TEXT    NOT NULL CHECK (date(day) IS day),
+        messages      INTEGER NOT NULL DEFAULT 0,
+        input_tokens  INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        cost_micros   INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, day));
+    """,
 ]
 
 

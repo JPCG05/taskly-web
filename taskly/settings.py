@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from cryptography.fernet import Fernet
-from pydantic import field_validator
+from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Where `npm run build` in frontend/ writes the page. Not in git.
@@ -36,16 +36,21 @@ class Settings(BaseSettings):
     # The background sync. Tests turn it off and run a pass themselves.
     google_worker: bool = True
 
-    @field_validator("google_token_key")
+    # The chat (ai_routes.py). A Fernet key that encrypts each person's own Claude API key; empty: no chat.
+    # Not GOOGLE_TOKEN_KEY, so either can change alone. Make one with: python -m taskly.ai new-key
+    ai_keys_key: str = ""
+
+    @field_validator("google_token_key", "ai_keys_key")
     @classmethod
-    def _fernet_key(cls, key: str) -> str:
-        # Checked at start, not when the first sign-in comes back with a token it then couldn't store.
+    def _fernet_key(cls, key: str, info: ValidationInfo) -> str:
+        # Checked at start, not when the first token or API key arrives and then couldn't be stored.
         if key:
             try:
                 Fernet(key.encode())
             except ValueError:
-                raise ValueError("GOOGLE_TOKEN_KEY isn't a Fernet key: make one with "
-                                 "python -m taskly.calendar_sync new-key") from None
+                module = "taskly.ai" if info.field_name == "ai_keys_key" else "taskly.calendar_sync"
+                raise ValueError(f"{info.field_name.upper()} isn't a Fernet key: make one with "
+                                 f"python -m {module} new-key") from None
         return key
 
     @property
